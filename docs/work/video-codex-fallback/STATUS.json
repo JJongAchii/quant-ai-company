@@ -1,0 +1,67 @@
+{
+  "approval": {
+    "approvedAt": "2026-12-02T07:57:14.909457+00:00",
+    "id": "chat-owner-20261202-continue-orca-tab"
+  },
+  "currentIntent": "INTENT-v1.json",
+  "deliverables": {
+    "FALLBACK": {
+      "evidence": [
+        {
+          "path": "src/quant_company/providers/claude_runner.py",
+          "sha256": "c4a7c3d4532c"
+        },
+        {
+          "path": "src/quant_company/providers/codex_runner.py",
+          "sha256": "47fc94dd6c78"
+        },
+        {
+          "path": "src/quant_company/video/runner.py",
+          "sha256": "f4e0cd070c14"
+        },
+        {
+          "path": "tests/test_video_codex_fallback.py",
+          "sha256": "f59a59d90b57"
+        }
+      ],
+      "note": "양방향 Claude 우선순위, 실행 전 이중 거절, PostgreSQL 재시작·정산·초안 재사용, 브리핑 실행 자리 분리와 프레임 전송을 확인했다.",
+      "status": "verified",
+      "updatedAt": "2026-12-02T08:23:19.986358+00:00"
+    },
+    "REVIEW": {
+      "evidence": [
+        {
+          "path": "docs/project/VIDEO-CODEX-FALLBACK-20261202.md",
+          "sha256": "f684f6ebab20"
+        },
+        {
+          "path": "deploy/compose.yaml",
+          "sha256": "1502faf97327"
+        },
+        {
+          "path": "deploy/video.compose.yaml",
+          "sha256": "fa1b010ea770"
+        }
+      ],
+      "note": "초안 PR에 결과를 첨부한다. 적용 값 CLAUDE_VIDEO_CODEX_FALLBACK_ENABLED의 기본값은 false이며, 운영 확인은 읽기 전용으로 했다.",
+      "status": "verified",
+      "updatedAt": "2026-12-02T08:25:45.193448+00:00"
+    },
+    "TRIAL": {
+      "evidence": [
+        {
+          "path": "docs/project/evidence/video-codex-fallback-20261202/subscription-replay.json",
+          "sha256": "c7eb32cdfef9"
+        }
+      ],
+      "note": "두 회차 실구독 호출 11건을 기록했다. 10건 완료, 아침 Shorts 화면 검수 1건은 결과 불명으로 보존했다. 완성본 마감과 품질은 활성화 근거가 부족하다.",
+      "status": "verified",
+      "updatedAt": "2026-12-02T08:25:45.065285+00:00"
+    }
+  },
+  "intentDigest": "3fc936a598c5",
+  "schemaVersion": 1,
+  "slug": "video-codex-fallback",
+  "state": "approved",
+  "updatedAt": "2026-12-02T08:25:45.193448+00:00"
+}

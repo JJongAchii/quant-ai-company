@@ -35,6 +35,7 @@ def test_video_profile_defaults_off_and_isolates_media_credentials():
     assert media['environment']['VIDEO_VOICE_ID'] == 'PDoCXqBQFGsvfO0hNkEs'
     assert media['environment']['VIDEO_REASONING_EFFORT'] == 'xhigh' and media['environment']['VIDEO_REVIEW_EFFORT'] == 'max'
     assert media['environment']['VIDEO_MODEL_RUNTIME_URL'] == 'http://claude-runtime:8080'
+    assert media['environment']['MODEL_RUNTIME_URL'] == 'http://codex-runtime:8080'
     # The dispatcher gates analytics posts and the API/socket accept lesson clicks with the same channel setting.
     assert {services[n]['environment']['VIDEO_ANALYTICS_CHANNEL_ID'] for n in ('dispatch', 'slack-socket', 'video-worker')} == {''}
     assert set(media['depends_on']) == {'postgres', 'claude-runtime'}
@@ -89,8 +90,10 @@ def test_compose_gives_the_api_key_only_to_claude_runtime():
     assert holders == ['claude-runtime']
     env = config['services']['claude-runtime']['environment']
     assert env['CLAUDE_API_ENABLED'] == 'false' and 'CLAUDE_API_CAP_USD' not in env  # no service cap since 11-23
+    assert env['CLAUDE_VIDEO_CODEX_FALLBACK_ENABLED'] == 'false'
     assert env['CLAUDE_API_KEY_FILE'] == '/run/secrets/claude_api_key'
     assert config['secrets']['claude_api_key']['file'].endswith('/secrets/claude_api_key')
     for name, service in config['services'].items():
         if name != 'claude-runtime':
             assert not any(k.startswith('CLAUDE_API') for k in service.get('environment', {}))
+            assert 'CLAUDE_VIDEO_CODEX_FALLBACK_ENABLED' not in service.get('environment', {})

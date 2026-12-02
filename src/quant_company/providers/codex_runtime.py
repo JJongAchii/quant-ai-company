@@ -14,10 +14,12 @@ from starlette.responses import JSONResponse
 from quant_company.contracts import ProviderFault, ProviderRequest
 from quant_company.providers.codex_release import SUPPORTED_CLI_VERSION
 from quant_company.providers.codex_runner import CodexRunner, RunnerConfig, strict_json
+from quant_company.providers.video_contracts import VIDEO_CODEX_HANDOFF, VIDEO_CONTRACTS, VideoModelRequest
 
 MAX_REQUEST_BYTES = 512 * 1024
+MAX_VIDEO_REQUEST_BYTES = 16 * 1024 * 1024
 FAULT_STATUS = {"quota": 429, "auth": 401, "busy": 409, "uncertain": 409,
-                "timeout": 502, "invalid_output": 502, "unavailable": 502}
+                "timeout": 502, "invalid_output": 502, "unavailable": 502, VIDEO_CODEX_HANDOFF: 409}
 
 
 def fault_response(fault: ProviderFault) -> JSONResponse:
@@ -49,7 +51,12 @@ def runner_from_environment() -> CodexRunner:
 
 def create_app(*, runner: CodexRunner | None = None, token: str | None = None,
                runner_factory=None, max_request_bytes: int = MAX_REQUEST_BYTES,
+               max_video_request_bytes: int = 0,
                request_model: type[ProviderRequest] = ProviderRequest) -> FastAPI:
+    def too_large() -> JSONResponse:
+        return JSONResponse({"code": "invalid_request", "message": "Request exceeds byte limit.",
+                             "retry_after_seconds": 0}, status_code=413)
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         yield
@@ -87,10 +94,14 @@ def create_app(*, runner: CodexRunner | None = None, token: str | None = None,
             body = bytearray()
             async for part in request.stream():
                 body.extend(part)
-                if len(body) > max_request_bytes:
-                    return JSONResponse({"code": "invalid_request", "message": "Request exceeds byte limit.",
-                                         "retry_after_seconds": 0}, status_code=413)
+                if len(body) > max(max_request_bytes, max_video_request_bytes):
+                    return too_large()
             payload = request_model.model_validate(strict_json(body))
+            if len(body) > max_request_bytes and not (
+                payload.output_contract in VIDEO_CONTRACTS and payload.attachments
+                and len(body) <= max_video_request_bytes
+            ):
+                return too_large()
             profile = request.headers.get("x-company-account", "primary")
             revision = int(request.headers.get("x-company-account-revision", "0"))
             if profile not in {"primary", "backup"} or not 0 <= revision < 2**63:
@@ -175,4 +186,4 @@ def create_app(*, runner: CodexRunner | None = None, token: str | None = None,
     return app
 
 
-app = create_app()
+app = create_app(max_video_request_bytes=MAX_VIDEO_REQUEST_BYTES, request_model=VideoModelRequest)

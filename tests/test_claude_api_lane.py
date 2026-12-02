@@ -14,6 +14,7 @@ import pytest
 
 from quant_company.contracts import ProviderFault, ProviderRequest
 from quant_company.providers.claude_api import (
+    SPEND_LIMIT_CODE,
     WINDOW,
     ApiNotExecuted,
     Budget,
@@ -34,6 +35,7 @@ from quant_company.providers.claude_runner import (
 )
 from quant_company.providers.client import wire_payload
 from quant_company.providers.codex_runner import ProcessRunner, request_digest
+from quant_company.providers.video_contracts import VIDEO_CODEX_HANDOFF
 
 from .newsletter_fixtures import v5_draft
 from .test_claude_runtime import fake_claude  # noqa: F401 - the fake CLI fixture drives the subscription path
@@ -650,6 +652,54 @@ async def test_an_episode_turn_the_cli_refused_keeps_that_refusal_when_the_credi
     with pytest.raises(ProviderFault) as again:  # within the hour the API is not asked again
         await make_runner(config, api).run(video(2))
     assert again.value.code == "quota" and len(api.seen) == 1
+
+
+@pytest.mark.parametrize("request_factory", [video, shorts_review])
+@pytest.mark.parametrize("exhaustion", ["credit", "spend_limit"])
+async def test_video_handoff_is_durable_in_both_lane_orders(lane, request_factory, exhaustion):
+    config, configure, calls = lane
+    config = replace(config, video_codex_fallback_enabled=True)
+    cli_video(configure, error="rate_limit")
+    rejected = (refusal(400, CREDIT_LOW) if exhaustion == "credit"
+                else refusal(429, {"error": {"details": {"error_code": SPEND_LIMIT_CODE}}}))
+    api = Api(rejected, ok(VIDEO_REVIEW))
+    request = request_factory()
+    with pytest.raises(ProviderFault) as first:
+        await make_runner(config, api).run(request)
+    saved = receipt(config, request)
+    assert first.value.code == VIDEO_CODEX_HANDOFF and saved["state"] == "handed_off"
+    assert saved["handoff"]["api"] == exhaustion and not ledger(config)["entries"]
+    backends = [backend for backend, _ in tried(config, request)]
+    assert backends == (["api", "subscription"] if request_factory == shorts_review else ["subscription", "api"])
+
+    later = time.time() + 32 * 86400
+    cli_video(configure, error=None)
+    restarted = make_runner(replace(config, video_codex_fallback_enabled=False), api, clock=lambda: later)
+    with pytest.raises(ProviderFault) as again:
+        await restarted.run(request)
+    assert again.value.code == VIDEO_CODEX_HANDOFF and len(api.seen) == len(calls()) == 1
+    assert await restarted.cancel(request.request_id) == "kept"
+    assert receipt(config, request) == saved
+
+
+@pytest.mark.parametrize("status_code", [401, 429, 503, 529])
+async def test_video_handoff_requires_credit_exhaustion_and_a_clean_attempt_history(lane, status_code):
+    config, configure, _ = lane
+    config = replace(config, video_codex_fallback_enabled=True)
+    cli_video(configure, error="rate_limit")
+    api = Api(refusal(status_code))
+    runner = make_runner(config, api)
+    with pytest.raises(ProviderFault) as outcome:
+        await runner.run(video())
+    assert outcome.value.code == "quota"
+    assert receipt(config, video())["state"] == "deferred"
+    if status_code == 503:
+        # Another request exhausted the account after this one may have executed.
+        Budget(config.jobs_dir / ".api").pause("credit", time.time() + 3600)
+        with pytest.raises(ProviderFault) as again:
+            await runner.run(video())
+        assert again.value.code == "quota"
+        assert receipt(config, video())["state"] == "deferred"
 
 
 @pytest.mark.parametrize("change", [{"crash": True}, {"incomplete": "error_max_turns"}, {"result_is_error": True}])

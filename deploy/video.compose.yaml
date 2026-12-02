@@ -95,8 +95,9 @@ services:
       DATABASE_PASSWORD_FILE: /run/secrets/database_password
       DATABASE_USER: company
       DATABASE_NAME: ${DATABASE_NAME:-quant_company}
-      # Script/review calls go only to the isolated Claude subscription runtime (--profile claude).
+      # Claude is primary. Codex accepts a separate video turn after a durable Claude handoff.
       VIDEO_MODEL_RUNTIME_URL: http://claude-runtime:8080
+      MODEL_RUNTIME_URL: http://codex-runtime:8080
       # Story pictures from the separate Codex image runtime (video-image.compose.yaml); unset = library only.
       VIDEO_IMAGE_RUNTIME_URL: ${VIDEO_IMAGE_RUNTIME_URL:-}
       VIDEO_IMAGE_MODEL: ${VIDEO_IMAGE_MODEL:-gpt-6-astra}
