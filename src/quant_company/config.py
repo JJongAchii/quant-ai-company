@@ -96,7 +96,7 @@ class Settings(BaseSettings):
     # A Runway voice-library ID (search_voices) for eleven_v4. When set, speech is generated with it instead of the
     # preset named by video_voice, which then only labels the receipts. Frozen into each new job's policy.
     video_voice_id: str = Field(default="", pattern=r"^[A-Za-z0-9_-]{0,64}$")
-    # Script and review run on the isolated Claude subscription runtime, never the Codex lane.
+    # Claude is the primary script and review runtime.
     video_model: Literal["claude-opus-5", "claude-opus-5-5"] = "claude-opus-5-5"
     # Frozen into each new job's policy; jobs created before keep the effort they were requested with.
     # Script writing and card fixes use video_reasoning_effort; the script review and final screen review use

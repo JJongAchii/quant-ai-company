@@ -8,6 +8,8 @@ from zoneinfo import ZoneInfo
 from psycopg.types.json import Jsonb
 
 from ..company import PolicyError, as_json, stable
+from ..contracts import ProviderFault
+from ..providers.video_contracts import VIDEO_CODEX_HANDOFF
 from .contracts import POLICY_VERSION, VideoAction, VideoReview, digest
 from .craft import CRAFT_VERSION
 from .thumbnail import VERSION as THUMBNAIL_VERSION
@@ -69,6 +71,7 @@ REASONS = {
     "video_stage_failed:rendering": "렌더링 또는 기술 검사에 실패했습니다.",
     "model_auth": "Claude 구독 로그인이 만료되어 대본·검수 요청을 보내지 못했습니다(실행 전 거절, 사용량 없음). "
                   "서버에서 Claude 로그인을 갱신하면 5분 안에 자동으로 이어서 만듭니다.",
+    "model_codex_auth": "영상 비상 단계가 ChatGPT 구독 인증을 기다립니다. Codex 런타임의 로그인을 갱신하면 이어서 만듭니다.",
 }
 
 
@@ -81,7 +84,14 @@ def reason(code):
     return REASONS.get(code, "제작 단계 실패(" + code + ").")
 
 
-def delivery_text(job, artifacts, at=None):
+def codex_delivery_note(conn, job_id, *, shorts=False):
+    used = conn.execute("""SELECT 1 FROM video_effects WHERE job_id=%s AND kind='model' AND state='completed'
+        AND receipt->>'provider'='codex' AND (split_part(id, ':', 2) LIKE 'shorts-%%')=%s LIMIT 1""",
+                        (job_id, shorts)).fetchone()
+    return "Claude 한도로 일부 제작 단계를 Codex로 처리했습니다.\n" if used else ""
+
+
+def delivery_text(job, artifacts, at=None, *, model_note=""):
     minutes, seconds = divmod(round(artifacts.get("duration", 0)), 60)
     publish = job["policy"].get("publish_at")
     target = job["policy"].get("review_target")
@@ -117,7 +127,7 @@ def delivery_text(job, artifacts, at=None):
              if qa.get("brand_new") else "")
     return (f"영상 준비 완료 · {EDITION_NAMES.get(job['source'].get('edition_kind'), '브리핑')}\n"
             f"{artifacts.get('title', '')}\n길이 {minutes}분 {seconds:02}초 · 대본 {attempts}회 작성 · {check}\n" + notes + images + brand + timing +
-            "첨부: 영상(MP4) · 썸네일(PNG) · 자막(SRT) · 업로드 문안(upload.txt: 제목·설명·챕터·태그·고정 댓글)\n"
+            model_note + "첨부: 영상(MP4) · 썸네일(PNG) · 자막(SRT) · 업로드 문안(upload.txt: 제목·설명·챕터·태그·고정 댓글)\n"
             "전체 시청 후 직접 업로드해 주세요.")
 
 
@@ -359,6 +369,8 @@ class VideoStore:
                     raise PolicyError("Effect input changed")
                 if old["state"] == "completed":
                     return old["receipt"]
+                if old["state"] == "rejected" and (old["receipt"] or {}).get("code") == VIDEO_CODEX_HANDOFF:
+                    raise ProviderFault(VIDEO_CODEX_HANDOFF, "This video step was handed off to Codex.")
                 if old['state'] == 'running' and old['kind'] == 'model':
                     # claude-runtime keys each turn by request ID: it returns the finished result, reports the turn as
                     # still running, or refuses an orphaned one. Asking again can never start a second inference.
@@ -393,13 +405,19 @@ class VideoStore:
 
     def reject_busy_model(self, job, key, code='busy'):
         # Official runtime's busy/quota receipt is emitted before model execution, unlike a timeout.
+        identity = f"{job['id']}:{key}"
+        refusal = Jsonb({'code': code, 'executed': False})
         with self.db.transaction() as conn:
             row = conn.execute("""UPDATE video_effects SET state='rejected',receipt=%s WHERE id=%s
                 AND kind='model' AND state='running' RETURNING created_at""",
-                (Jsonb({'code': code, 'executed': False}), str(job['id'])+':'+key)).fetchone()
+                (refusal, identity)).fetchone()
             if row:
                 conn.execute('UPDATE daily_usage SET reserved=GREATEST(0,reserved-1) WHERE day=%s::date',
                              (row['created_at'],))
+            elif code == VIDEO_CODEX_HANDOFF:
+                # An earlier refusal may already have released the reservation for this ID.
+                conn.execute("""UPDATE video_effects SET receipt=%s WHERE id=%s
+                    AND kind='model' AND state='rejected'""", (refusal, identity))
 
     def fail_effect(self, job, key, receipt):
         """The runtime finished the turn without a usable output (contract failure or process limit): a definitive,
@@ -421,6 +439,15 @@ class VideoStore:
                                (str(job['id']) + ':' + key, state)).fetchone()
         return row['receipt'] if row else None
 
+    def completed_model_receipt(self, job, key):
+        """The stored draft for this step, including one written after a Claude handoff."""
+        identity = f"{job['id']}:{key}"
+        with self.db.transaction() as conn:
+            row = conn.execute("""SELECT receipt FROM video_effects
+                WHERE id IN (%s, %s) AND kind='model' AND state='completed'
+                ORDER BY id=%s DESC LIMIT 1""", (identity, identity + "-codex", identity)).fetchone()
+        return row['receipt'] if row else None
+
     def wait(self, job, seconds, reason):
         """Check back later without changing the stage (e.g. a render still running in this worker)."""
         self.save(job, job['state'], error=reason)
@@ -430,7 +457,7 @@ class VideoStore:
 
     def defer(self, job, seconds, code='busy'):
         # A subscription window may reopen later; production waits for it however late it gets.
-        ceiling = 900 if code in {'quota', 'unavailable', 'auth'} else 60
+        ceiling = 900 if code in {'quota', 'unavailable', 'auth', 'codex_auth'} else 60
         self.save(job, job['state'], error='model_'+code)
         with self.db.transaction() as conn:
             conn.execute('UPDATE video_jobs SET lease_until=%s WHERE id=%s AND state=%s',
@@ -457,7 +484,8 @@ class VideoStore:
                     f"https://www.youtube.com/watch?v={current['youtube_id']}\n"
                     f"자료 기준: {current['source']['cutoff']}\n"
                     f"길이: {round(current['artifacts']['duration'])}초 · 자동 기술 검사 통과\n"
-                    f"비공개 업로드 완료. 전체 시청 후 공개·수정·보류를 선택하세요. 공개 승인은 {deadline:%H:%M} KST에 만료됩니다.")
+                    + codex_delivery_note(conn, current["id"])
+                    + f"비공개 업로드 완료. 전체 시청 후 공개·수정·보류를 선택하세요. 공개 승인은 {deadline:%H:%M} KST에 만료됩니다.")
             self.company._message(conn, project, None, "market_brief", "video_review", text, message_id=mid,
                                   notify_owner=True)
             conn.execute("UPDATE video_jobs SET review_message_id=%s WHERE id=%s", (mid, current["id"]))
@@ -587,8 +615,8 @@ class VideoStore:
             attempt = conn.execute('SELECT COALESCE(max(attempt),0)+1 AS n FROM video_deliveries WHERE job_id=%s',
                                    (current['id'],)).fetchone()['n']
             mid = stable(f"video-files:{current['id']}:{attempt}")
-            self.company._message(conn, project, None, 'market_brief', 'video_files', delivery_text(current, artifacts, utcnow()),
-                                  message_id=mid, notify_owner=True)
+            text = delivery_text(current, artifacts, utcnow(), model_note=codex_delivery_note(conn, current["id"]))
+            self.company._message(conn, project, None, 'market_brief', 'video_files', text, message_id=mid, notify_owner=True)
             conn.execute('INSERT INTO video_deliveries(id,job_id,attempt) VALUES(%s,%s,%s)', (mid, current['id'], attempt))
             conn.execute("""UPDATE video_jobs SET state='delivering',artifacts=%s,artifact_digest=%s,delivery_message_id=%s,
                 error=NULL,lease_until=NULL,updated_at=now() WHERE id=%s""",

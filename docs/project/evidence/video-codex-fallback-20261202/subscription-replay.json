@@ -1,0 +1,344 @@
+{
+  "production_input_commit": "17af5ae442e68f746409ff6058ee965d9c9e83e8",
+  "candidate_cli": "0.160.1",
+  "candidate_requested_model": "gpt-6-astra",
+  "billing_mode": "subscription",
+  "per_call_limit_seconds": 900,
+  "trial_mode": "local_subscription_replay_of_delivered_editions",
+  "delivery": "none",
+  "qualifies_for_activation": false,
+  "checks": [
+    {
+      "day_kst": "2026-12-01",
+      "edition": "close",
+      "source_sha256": "9deadb6577f172d2358dc5ded63b83b5b3fb93c2704757f697f255384f98b890",
+      "claude_reference": [
+        {
+          "stage": "plan",
+          "backend": "api",
+          "seconds": 662.0
+        },
+        {
+          "stage": "review",
+          "backend": "api",
+          "seconds": 765.6
+        },
+        {
+          "stage": "shorts-1",
+          "backend": "api",
+          "seconds": 294.4
+        },
+        {
+          "stage": "shorts-review-1",
+          "backend": "api",
+          "seconds": 121.3
+        },
+        {
+          "stage": "shorts-visual-1",
+          "backend": "api",
+          "seconds": 58.2
+        },
+        {
+          "stage": "visual",
+          "backend": "api",
+          "seconds": 574.6
+        }
+      ],
+      "codex_calls": [
+        {
+          "stage": "episode",
+          "input_sha256": "7102ccf285609eefd103fb5a0d65d49f3e3b5416e5d30dc01b43933188a9dc1d",
+          "contract": "video_episode_v1",
+          "effort": "xhigh",
+          "images": 0,
+          "model": "gpt-6-astra",
+          "state": "complete",
+          "usage": {
+            "input_tokens": 25518,
+            "cached_input_tokens": 0,
+            "output_tokens": 16266,
+            "reasoning_output_tokens": 10876,
+            "backend": "codex_cli",
+            "billing_mode": "subscription",
+            "requested_model": "gpt-6-astra"
+          },
+          "seconds": 588.5,
+          "output_sha256": "399b13c7a75e5702e9074e6525de548cc3f48a1148b96b5f69b4461ea78a2278",
+          "validation": {
+            "scenes": 13,
+            "finding_count": 2
+          }
+        },
+        {
+          "stage": "episode-review",
+          "input_sha256": "d13e247868ebf751bf1e96125ef383a8debf065b625c4a9a35af83a5ad62d1b7",
+          "contract": "video_review_v1",
+          "effort": "xhigh",
+          "images": 0,
+          "model": "gpt-6-astra",
+          "state": "complete",
+          "usage": {
+            "input_tokens": 32469,
+            "cached_input_tokens": 0,
+            "output_tokens": 3595,
+            "reasoning_output_tokens": 3262,
+            "backend": "codex_cli",
+            "billing_mode": "subscription",
+            "requested_model": "gpt-6-astra"
+          },
+          "seconds": 189.3,
+          "output_sha256": "d3a295dfc53f0b54596ced04935074b702d21d2f9ed8a1243137ed104a4c26f8",
+          "validation": {
+            "passed": false,
+            "finding_count": 5
+          }
+        },
+        {
+          "stage": "episode-repair",
+          "input_sha256": "8265a79f784de633195d7616ba04baf351c8def786a64a6d1375fd405f5357ea",
+          "contract": "video_episode_v1",
+          "effort": "xhigh",
+          "images": 0,
+          "model": "gpt-6-astra",
+          "state": "complete",
+          "usage": {
+            "input_tokens": 31036,
+            "cached_input_tokens": 8960,
+            "output_tokens": 13654,
+            "reasoning_output_tokens": 7628,
+            "backend": "codex_cli",
+            "billing_mode": "subscription",
+            "requested_model": "gpt-6-astra"
+          },
+          "seconds": 398.1,
+          "output_sha256": "84ab2f86e0df608e97e9e932777c1eab8213a62b2583f2afb4d8665c93637963",
+          "validation": {
+            "scenes": 14,
+            "finding_count": 0
+          }
+        },
+        {
+          "stage": "shorts",
+          "input_sha256": "2a909a370ebc5bcb4bc805c6db5a832979819f544f891ee97007b0b99b1065e4",
+          "contract": "video_shorts_v1",
+          "effort": "xhigh",
+          "images": 0,
+          "model": "gpt-6-astra",
+          "state": "complete",
+          "usage": {
+            "input_tokens": 26837,
+            "cached_input_tokens": 0,
+            "output_tokens": 11582,
+            "reasoning_output_tokens": 10358,
+            "backend": "codex_cli",
+            "billing_mode": "subscription",
+            "requested_model": "gpt-6-astra"
+          },
+          "seconds": 417.8,
+          "output_sha256": "c5039b8579048aa1bb5ea56cefd94c57b2c0bcdf6eb126deda069feed1fa5360",
+          "validation": {
+            "issues": 5,
+            "dropped": 0,
+            "finding_count": 1
+          }
+        },
+        {
+          "stage": "episode-visual",
+          "input_sha256": "c4ec8b4ebcd35558569b3298a7d2db45395ddd3b940616612638d2390a8794e6",
+          "contract": "video_visual_review_v1",
+          "effort": "xhigh",
+          "images": 13,
+          "model": "gpt-6-astra",
+          "state": "complete",
+          "usage": {
+            "input_tokens": 57324,
+            "cached_input_tokens": 0,
+            "output_tokens": 1319,
+            "reasoning_output_tokens": 1157,
+            "backend": "codex_cli",
+            "billing_mode": "subscription",
+            "requested_model": "gpt-6-astra"
+          },
+          "seconds": 73.5,
+          "output_sha256": "f155fe61743a480172de8d65ff041dce5c4022b7fb39690a62d75b8179af7cf7",
+          "validation": {
+            "passed": false,
+            "finding_count": 1
+          }
+        },
+        {
+          "stage": "shorts-visual",
+          "input_sha256": "13321280350bff76c58728a9654541bee31304bba74b9c78fc317f2f4cc75278",
+          "contract": "video_visual_review_v1",
+          "effort": "xhigh",
+          "images": 8,
+          "model": "gpt-6-astra",
+          "state": "complete",
+          "usage": {
+            "input_tokens": 39468,
+            "cached_input_tokens": 0,
+            "output_tokens": 930,
+            "reasoning_output_tokens": 848,
+            "backend": "codex_cli",
+            "billing_mode": "subscription",
+            "requested_model": "gpt-6-astra"
+          },
+          "seconds": 49.1,
+          "output_sha256": "50f747fb54e33a31c58cbd46af2c9b6e064dc94681ef78363eb03f9f9e1e2551",
+          "validation": {
+            "passed": false,
+            "finding_count": 1
+          }
+        }
+      ]
+    },
+    {
+      "day_kst": "2026-12-02",
+      "edition": "am",
+      "source_sha256": "80f792ced56cb2c0b9ac5172eae27883e5929bdb4901600a1b4ff742b5634fd8",
+      "claude_reference": [
+        {
+          "stage": "plan",
+          "backend": "api",
+          "seconds": 650.1
+        },
+        {
+          "stage": "review",
+          "backend": "api",
+          "seconds": 735.7
+        },
+        {
+          "stage": "shorts-1",
+          "backend": "api",
+          "seconds": 259.4
+        },
+        {
+          "stage": "shorts-review-1",
+          "backend": "api",
+          "seconds": 157.2
+        },
+        {
+          "stage": "shorts-visual-1",
+          "backend": "api",
+          "seconds": 41.4
+        },
+        {
+          "stage": "visual",
+          "backend": "api",
+          "seconds": 416.4
+        }
+      ],
+      "codex_calls": [
+        {
+          "stage": "episode",
+          "input_sha256": "e82ee60bd4137d97c4dd6c50d18298d130e57f621d16da34ed954b88db55a090",
+          "contract": "video_episode_v1",
+          "effort": "xhigh",
+          "images": 0,
+          "model": "gpt-6-astra",
+          "state": "complete",
+          "usage": {
+            "input_tokens": 24774,
+            "cached_input_tokens": 0,
+            "output_tokens": 24655,
+            "reasoning_output_tokens": 18845,
+            "backend": "codex_cli",
+            "billing_mode": "subscription",
+            "requested_model": "gpt-6-astra"
+          },
+          "seconds": 844.5,
+          "output_sha256": "00cc20c3cd48ee47d5148340bcce6c343775afc3e6d973d699710308fff7e807",
+          "validation": {
+            "scenes": 13,
+            "finding_count": 0
+          }
+        },
+        {
+          "stage": "episode-review",
+          "input_sha256": "1dfea2ced6238da593d373980c1460404c86f7b3c494c20b93bf21538c97a4ed",
+          "contract": "video_review_v1",
+          "effort": "xhigh",
+          "images": 0,
+          "model": "gpt-6-astra",
+          "state": "complete",
+          "usage": {
+            "input_tokens": 31751,
+            "cached_input_tokens": 0,
+            "output_tokens": 8754,
+            "reasoning_output_tokens": 8230,
+            "backend": "codex_cli",
+            "billing_mode": "subscription",
+            "requested_model": "gpt-6-astra"
+          },
+          "seconds": 393.4,
+          "output_sha256": "ed63e42291a200388390fa1fe77c9d4d963c14dcfa1f98d91ed709672c9c8688",
+          "validation": {
+            "passed": false,
+            "finding_count": 8
+          }
+        },
+        {
+          "stage": "shorts",
+          "input_sha256": "0c482f8afa7e2db6bd1cfcf8391882f209f813da1ff962d8da235fd62f46b777",
+          "contract": "video_shorts_v1",
+          "effort": "xhigh",
+          "images": 0,
+          "model": "gpt-6-astra",
+          "state": "complete",
+          "usage": {
+            "input_tokens": 27015,
+            "cached_input_tokens": 0,
+            "output_tokens": 14247,
+            "reasoning_output_tokens": 12948,
+            "backend": "codex_cli",
+            "billing_mode": "subscription",
+            "requested_model": "gpt-6-astra"
+          },
+          "seconds": 567.6,
+          "output_sha256": "fbf9b5aba3ec98aac4f269d07029dfddb431c4a7eb7f724198158d62db88b570",
+          "validation": {
+            "issues": 5,
+            "dropped": 0,
+            "finding_count": 0
+          }
+        },
+        {
+          "stage": "episode-visual",
+          "input_sha256": "4f8dbfd774648ab0572121c37208600d3028502ed9a0ff501bffb8a56317d11b",
+          "contract": "video_visual_review_v1",
+          "effort": "xhigh",
+          "images": 13,
+          "model": "gpt-6-astra",
+          "state": "complete",
+          "usage": {
+            "input_tokens": 56637,
+            "cached_input_tokens": 0,
+            "output_tokens": 3107,
+            "reasoning_output_tokens": 2869,
+            "backend": "codex_cli",
+            "billing_mode": "subscription",
+            "requested_model": "gpt-6-astra"
+          },
+          "seconds": 147.2,
+          "output_sha256": "f882f8681063979c1dd205340a5d9d350fcb4b3eca42adf3bd2714f6d6aa038f",
+          "validation": {
+            "passed": false,
+            "finding_count": 2
+          }
+        },
+        {
+          "stage": "shorts-visual",
+          "input_sha256": "5f13e5eb6e1c0183647bcc22dcdb422984857b57a1898feabf0c134f3d2f00f0",
+          "contract": "video_visual_review_v1",
+          "effort": "xhigh",
+          "images": 8,
+          "model": "gpt-6-astra",
+          "state": "failed",
+          "fault": "uncertain",
+          "diagnostic": "Codex did not confirm a complete turn; reconcile this request.",
+          "seconds": 2.9
+        }
+      ]
+    }
+  ]
+}

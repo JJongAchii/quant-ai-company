@@ -17,7 +17,7 @@ from ..company import PolicyError, stable
 from . import store as video_store
 from .shorts import CHECKS
 from .store import ACTIVE as EPISODE_ACTIVE
-from .store import EDITION_NAMES, KST, LOCK, VideoStore
+from .store import EDITION_NAMES, KST, LOCK, VideoStore, codex_delivery_note
 
 ACTIVE = ('writing', 'reviewing', 'synthesizing', 'rendering', 'inspecting')
 # The steps a cut takes beside its episode, and the episode's states once its script passed review (it never goes
@@ -56,7 +56,7 @@ def names(job):
     return [(source, stem + suffix, title) for source, suffix, title in FILES]
 
 
-def delivery_text(job, artifacts, script_findings=(), review_findings=(), inspection_findings=(), early=False):
+def delivery_text(job, artifacts, script_findings=(), review_findings=(), inspection_findings=(), early=False, *, model_note=""):
     """What is left when the cut goes out anyway (owner, 10/20 PM: never skipped on its checks): the checks after its
     last version, the reviewer's concerns after the last review, the final editor's after the last look at the frames,
     and the renderer's own findings. early: a morning cut ready before its episode (FIRST)."""
@@ -67,7 +67,7 @@ def delivery_text(job, artifacts, script_findings=(), review_findings=(), inspec
     issues = sum(1 for x in artifacts.get('scenes', []) if x.get('type') == 'issue')
     return (f"쇼츠 준비 완료 · {EDITION_NAMES.get(job['source'].get('edition_kind'), '브리핑')}\n{artifacts.get('title', '')}\n"
             f"길이 {round(artifacts.get('duration', 0))}초 · 이슈 {issues}개 · 세로 1080×1920 · {check}\n" + notes +
-            "첨부: 쇼츠 영상(MP4) · 자막(SRT) · 업로드 문안\n"
+            model_note + "첨부: 쇼츠 영상(MP4) · 자막(SRT) · 업로드 문안\n"
             + ("본편보다 먼저 준비됐습니다. 본편은 화면 검수를 마치는 대로 따로 옵니다. 본편을 올린 뒤 YouTube Studio에서 "
                "'관련 동영상'을 오늘 본편으로 지정해 주세요." if early else
                "업로드 후 YouTube Studio에서 '관련 동영상'을 오늘 본편으로 지정해 주세요."))
@@ -212,7 +212,8 @@ class ShortsStore:
             episode = conn.execute('SELECT state FROM video_jobs WHERE id=%s', (job['id'],)).fetchone()
             text = delivery_text(job, artifacts, qa.get('shipped_with_findings', []), qa.get('review_findings', []),
                                  qa.get('inspection_findings', []),
-                                 early=episode['state'] not in ('delivering', 'delivered'))
+                                 early=episode['state'] not in ('delivering', 'delivered'),
+                                 model_note=codex_delivery_note(conn, job["id"], shorts=True))
             self.company._message(conn, project, None, 'market_brief', 'video_shorts', text, message_id=mid, notify_owner=True)
             conn.execute("""UPDATE video_shorts SET state='delivering',artifacts=%s,delivery_message_id=%s,error=NULL,
                 lease_until=NULL,updated_at=now() WHERE job_id=%s""", (Jsonb(artifacts), mid, row['job_id']))

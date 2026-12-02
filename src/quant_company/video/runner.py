@@ -13,8 +13,9 @@ from pydantic import ValidationError
 
 from ..company import PolicyError
 from ..contracts import ProviderAttachment, ProviderFault, ProviderRequest
-from ..providers.claude_runner import CLAUDE_ONLY, ClaudeRequest
+from ..providers.claude_runner import ClaudeRequest
 from ..providers.client import RuntimeClient
+from ..providers.video_contracts import VIDEO_CODEX_HANDOFF, VIDEO_CODEX_MODEL, VideoModelRequest
 from . import shorts_review
 from . import store as store_module
 from . import thumbnail as thumbs
@@ -217,10 +218,15 @@ def contract_detail(error):
                      for e in error.errors(include_url=False, include_input=False))[:1500]
 
 
-def single_artifact(response, request):
-    """A claude-runtime answer to exactly this request on its model: one artifact and nothing a model could act on."""
+def single_artifact(response, request, *, fallback=False):
+    """Accept one artifact bound to the requested provider, model and ID."""
     decision = response.decision
-    return not (response.provider != "claude" or response.usage.get("actual_model") != request.model
+    if fallback:
+        identity_matches = (response.provider == "codex" and response.usage.get("billing_mode") == "subscription"
+                            and response.usage.get("requested_model") == request.model)
+    else:
+        identity_matches = response.provider == "claude" and response.usage.get("actual_model") == request.model
+    return not (not identity_matches
                 or response.request_id != request.request_id or len(decision.artifacts) != 1
                 or decision.status != 'complete' or decision.tools or decision.delegations or decision.messages
                 or decision.memories or decision.follow_up or response.web_searches)
@@ -268,10 +274,12 @@ def free_gb(path):
 
 
 class VideoRunner:
-    def __init__(self, company, provider=None, speech=None, renderer=None, youtube=None, images=None):
+    def __init__(self, company, provider=None, speech=None, renderer=None, youtube=None, images=None, *,
+                 codex_provider=None):
         self.store = VideoStore(company)
         self.settings = company.settings
         self._provider = self._early = provider
+        self._codex = codex_provider
         self._images = images
         self.speech = speech or RunwaySpeech(self.settings.video_credentials_dir)
         self._renderer = renderer
@@ -543,13 +551,28 @@ class VideoRunner:
         effort = effort or (policy.get("review_effort", policy.get("effort", "high")) if phase in REVIEW_PHASES
                             else policy.get("effort", "high"))
         contract = contract or f"video_{phase}_v1"
-        # A contract only claude-runtime serves (the designed thumbnail) is asked as its ClaudeRequest.
-        request = (ClaudeRequest if contract in CLAUDE_ONLY else ProviderRequest)(
+        # Keep the request shape of thumbnails frozen before the fallback was introduced.
+        request = (ClaudeRequest if contract == thumbs.CONTRACT else ProviderRequest)(
             request_id=f"video-{job['id']}-{key}", model=policy["model"], reasoning_effort=effort, prompt=prompt,
             output_contract=contract, attachments=list(attachments))
         provider = self.early_provider if beside else self.provider
         if await asyncio.to_thread(self.asked_api_only, job, key, request):
             request = ClaudeRequest.model_validate(request.model_dump() | {'api_only': True})
+        try:
+            return await self.model_turn(job, key, request, cls, provider)
+        except ProviderFault as error:
+            if error.code != VIDEO_CODEX_HANDOFF:
+                raise
+        codex = self._codex or RuntimeClient(self.settings.model_runtime_url,
+            self.settings.model_runtime_token.get_secret_value(),
+            timeout_seconds=EARLY_WAIT_SECONDS if beside else VIDEO_MODEL_WAIT_SECONDS)
+        fallback = VideoModelRequest.model_validate(request.model_dump(exclude={'api_only'}) | {
+            "request_id": f"{request.request_id}-codex", "model": VIDEO_CODEX_MODEL,
+            "reasoning_effort": "xhigh" if effort == "max" else effort,
+        })
+        return await self.model_turn(job, key + "-codex", fallback, cls, codex, fallback=True)
+
+    async def model_turn(self, job, key, request, cls, provider, *, fallback=False):
         failed = await asyncio.to_thread(self.store.effect_receipt, job, key, 'failed')
         if failed:
             raise ModelRejected(failed.get('code', 'invalid_output'), failed.get('detail', ''))
@@ -558,10 +581,16 @@ class VideoRunner:
             try:
                 response = await provider.run(request)
             except ProviderFault as error:
-                # All are reported before any inference: a shared lane, an exhausted subscription window or a lapsed
-                # subscription login (2026-10-19 AM; the owner renews it by hand).
-                if error.code in {'busy', 'quota', 'auth'}:
+                if fallback and error.code == 'busy':
+                    # It may be this same ID holding the lane. Poll it under the original ID.
+                    raise ProviderFault('pending', 'The Codex video lane is busy.', error.retry_after_seconds) from None
+                if fallback and error.code in RUNTIME_OUTCOMES:
+                    raise ProviderFault('uncertain', error.message) from None
+                # These refusals release the unused allowance. A handoff also freezes the Claude effect.
+                if error.code in {'busy', 'quota', 'auth', VIDEO_CODEX_HANDOFF}:
                     await asyncio.to_thread(self.store.reject_busy_model, job, key, error.code)
+                    if fallback and error.code == 'auth':
+                        raise ProviderFault('codex_auth', error.message) from None
                 # uncertain = the turn left no usable result (CLI exit, lost result, 2026-10-12 PM). Owner: production
                 # never blocks and the call count does not matter, so it is a failed attempt; the next attempt uses a
                 # new request ID and the runtime receipt of this one is kept as it is.
@@ -570,7 +599,7 @@ class VideoRunner:
                     await asyncio.to_thread(self.store.fail_effect, job, key, {'code': error.code, 'detail': detail})
                     raise ModelRejected(error.code, detail) from None
                 raise
-            if not single_artifact(response, request):
+            if not single_artifact(response, request, fallback=fallback):
                 raise ValueError("Video model response identity mismatch")
             try:
                 result = cls.model_validate_json(response.decision.artifacts[0].content)
@@ -616,7 +645,7 @@ class VideoRunner:
         except ProviderFault as error:
             if error.code in {'busy', 'quota', 'pending', 'unavailable'}:
                 await asyncio.to_thread(self.store.defer, job, error.retry_after_seconds or 30, error.code)
-            elif error.code == 'auth':
+            elif error.code in {'auth', 'codex_auth'}:
                 # Production never blocks: the episode asks again every 5 minutes and continues once the login is renewed.
                 await asyncio.to_thread(self.store.defer, job, 300, error.code)
                 await asyncio.to_thread(self.store.alert, job)
@@ -648,7 +677,7 @@ class VideoRunner:
             # The next episode started mid-render: the next claim gives this cut up with its note.
             await asyncio.to_thread(self.shorts.wait, row, 5, 'superseded')
         except ProviderFault as error:
-            if error.code in {'busy', 'quota', 'pending', 'unavailable', 'auth'}:
+            if error.code in {'busy', 'quota', 'pending', 'unavailable', 'auth', 'codex_auth'}:
                 # Asked again later under the same request ID, like the episode's turns; the next episode still wins.
                 await asyncio.to_thread(self.shorts.wait, row, max(30, error.retry_after_seconds or 300), 'model_' + error.code)
             else:
@@ -698,7 +727,7 @@ class VideoRunner:
             # Given up on older checks: the versions already written are checked again, latest first (it carries
             # the most fixes), without a new turn.
             for number, attempt in reversed(list(enumerate(attempts, 1))):
-                receipt = await asyncio.to_thread(self.store.effect_receipt, job, f'shorts-{number}', 'completed')
+                receipt = await asyncio.to_thread(self.store.completed_model_receipt, job, f'shorts-{number}')
                 if attempt['outcome'] != 'check_failed' or not receipt:
                     continue
                 try:
@@ -977,7 +1006,8 @@ class VideoRunner:
         latest on a tie; None when no attempt holds a version of the current plan shape."""
         best = None
         for number, attempt in enumerate(attempts, 1):
-            receipt = self.store.effect_receipt(job, f'shorts-{number}', 'completed') if attempt['outcome'] == 'check_failed' else None
+            receipt = (self.store.completed_model_receipt(job, f'shorts-{number}')
+                       if attempt['outcome'] == 'check_failed' else None)
             if not receipt:
                 continue
             try:
@@ -995,7 +1025,7 @@ class VideoRunner:
         for number in range(len(attempts), 0, -1):
             if attempts[number - 1]['outcome'] not in {'passed', 'check_failed'}:
                 continue
-            receipt = self.store.effect_receipt(job, f'shorts-{number}', 'completed')
+            receipt = self.store.completed_model_receipt(job, f'shorts-{number}')
             try:
                 plan = ShortsPlan.model_validate(receipt['output']) if receipt else None
             except ValidationError:
@@ -1020,7 +1050,7 @@ class VideoRunner:
         written = [a for a in attempts if a['outcome'] in {'passed', 'check_failed'}]
         if not written:
             return None
-        output = self.store.effect_receipt(job, written[-1]['key'], 'completed')['output']
+        output = self.store.completed_model_receipt(job, written[-1]['key'])['output']
         plan = proposal(job, plan_class(job).model_validate(output))
         return json.loads(json.dumps(plan.model_dump(mode='json'), sort_keys=True))
 
@@ -1097,8 +1127,8 @@ class VideoRunner:
         if not usable:
             raise VideoFailure('plan_contract_failed')
         best = min(usable, key=lambda a: len(a['findings']))
-        plan = proposal(job, plan_class(job).model_validate((await asyncio.to_thread(self.store.effect_receipt, job,
-                                                                                     best['key'], 'completed'))['output']))
+        receipt = await asyncio.to_thread(self.store.completed_model_receipt, job, best['key'])
+        plan = proposal(job, plan_class(job).model_validate(receipt['output']))
         qa['plan_findings'] = best['findings']
         await asyncio.to_thread(self.store.save, job, 'reviewing', plan=plan.model_dump(mode='json'), qa=qa)
 

@@ -9,6 +9,7 @@ from pydantic import ValidationError
 
 from quant_company.contracts import ProviderFault, ProviderRequest, ProviderResponse
 from quant_company.providers.codex_runner import strict_json
+from quant_company.providers.video_contracts import VIDEO_CODEX_HANDOFF, VIDEO_CONTRACTS
 
 FAULT_MESSAGES = {
     "quota": "Model subscription allowance is temporarily unavailable.",
@@ -19,6 +20,7 @@ FAULT_MESSAGES = {
     "invalid_output": "The model output did not satisfy the company decision contract.",
     "unavailable": "The model runtime is unavailable.",
     "pending": "The model turn is still running; ask again with the same request ID.",
+    VIDEO_CODEX_HANDOFF: "Both Claude video lanes refused before execution.",
 }
 
 
@@ -141,6 +143,12 @@ class RuntimeClient:
                         code = data.get("code") if isinstance(data, dict) else None
                         if code not in FAULT_MESSAGES:
                             code = "uncertain"
+                        if code == VIDEO_CODEX_HANDOFF and (
+                            response.status_code != 409 or self.expected_provider != "claude"
+                            or request.output_contract not in VIDEO_CONTRACTS
+                            or getattr(request, "api_only", False)
+                        ):
+                            code = "uncertain"
                         retry = data.get("retry_after_seconds", 0) if isinstance(data, dict) else 0
                         if type(retry) is not int or retry < 0 or retry > 604800:
                             retry = 0
@@ -158,9 +166,9 @@ class RuntimeClient:
         except (httpx.ConnectError, httpx.ConnectTimeout):
             raise ProviderFault("unavailable", FAULT_MESSAGES["unavailable"]) from None
         except httpx.TimeoutException:
-            if self.expected_provider != "claude":
+            if self.expected_provider != "claude" and request.output_contract not in VIDEO_CONTRACTS:
                 raise ProviderFault("uncertain", FAULT_MESSAGES["uncertain"]) from None
-            # claude-runtime keeps running the turn under its request ID and answers the same ID from its receipt.
+            # The runtime keeps the turn under its request ID and answers a poll from its receipt.
             raise ProviderFault("pending", FAULT_MESSAGES["pending"], 30) from None
         except (httpx.HTTPError, ValueError, TypeError, ValidationError):
             # A timeout/lost response may hide a completed inference. The caller

@@ -78,14 +78,14 @@ flowchart LR
   지수와 등락률로 여는 것은 그 움직임 자체가 뉴스일 때만이다. 예시 문구는 따라 쓰지 않는다. 최근 회차 훅 8개를 보여 주고
   같은 시작·끝말('왜?'·'믿어도 될까')·모양을 되풀이하면 검토가 지적한다. 앞 20자 숫자·이름 검사(`check_title`)와 숫자는
   원문 그대로라는 규칙은 그대로다.
-- 썸네일(`policy.thumbnail` 1, `VIDEO_THUMBNAIL_DESIGN`, 기본 켬): 그림이 준비되면(목소리 녹음 전) Claude가 그 회차만의 썸네일을
-  작은 HTML/CSS 페이지로 짠다(`video_thumbnail_v1`, claude-runtime 전용 계약). 인물이 핵심인 날은 그 사람 얼굴을 크게 쓴다.
+- 썸네일(`policy.thumbnail` 1, `VIDEO_THUMBNAIL_DESIGN`, 기본 켬): 그림이 준비되면(목소리 녹음 전) 작성 모델이 그 회차만의
+  썸네일을 작은 HTML/CSS 페이지로 짠다(`video_thumbnail_v1`). 인물이 핵심인 날은 그 사람 얼굴을 크게 쓴다.
   - 서비스 검사: 제공한 그림·글꼴·로고 말고는 아무것도 불러오지 않고 스크립트가 없어야 한다. 모든 숫자는 원문에 있어야 하고,
     '급락'·'폭락'·'장중'·권유 금지 규칙을 지킨다.
   - 이 서버에서 Chromium으로 그린 뒤 글자를 잰다: 168px 추천 칸에서 읽히는지(가장 큰 줄 90px, 모든 줄 30px 이상),
     화면 밖·빨간 진행 줄·재생 시간 표시(오른쪽 아래)에 걸리지 않는지, 글자가 26자를 넘지 않는지, 어떤 줄도 120px(글꼴 약
     100px)보다 크지 않은지, 숫자가 하나뿐인지.
-  - 통과하면 Claude(검토 effort)가 원본·추천 칸 크기·최근 썸네일과 나란히 본다. 지적이 있으면 다시 짜고, 3번째 뒤(또는
+  - 통과하면 검토 모델이 원본·추천 칸 크기·최근 썸네일과 나란히 본다. 지적이 있으면 다시 짜고, 3번째 뒤(또는
     시작 25분 뒤)에는 지적이 가장 적은 것을 남은 지적과 함께 내보낸다. 원문 규칙을 어긴 디자인은 내보내지 않고, 내보낼
     것이 없으면 기존 틀 썸네일이 나간다(제작은 멈추지 않는다). 빨간 진행 줄은 그린 뒤에 서비스가 칠한다.
   - 렌더가 끝나면 이 파일이 렌더의 `thumbnail.png`를 대신하고 매니페스트 해시를 다시 계산한다. 렌더 이미지는 바뀌지 않는다.
@@ -242,14 +242,30 @@ flowchart LR
 
 ## 비용과 계정
 
-대본 작성(`video_plan_v1`)과 별도 검토(`video_review_v1`)는 서버의 기존 Claude 구독 실행기
-([Claude runtime](claude-runtime.md), Pro/Max 공식 로그인, `claude-opus-5-5`, 대본 xhigh·검토 max, Claude Code 2.1.280)에서 실행한다. Codex runtime으로
-자동 전환하지 않으며 Codex는 영상 계약을 받지 않는다. 실행기는 요청 계약에 맞는 JSON schema만
-`--json-schema`로 전달하고 도구·MCP·세션 저장 없이 한 번 실행한다. 직원 독립 검토와 같은 단일 실행 lane과
-구독 한도를 공유한다. lane 사용 중(`busy`)이나 구독 한도 소진(`quota`)은 실행 전 거절이므로 호출 예약을
-반환하고 같은 요청 ID로 나중에 재시도한다. 회사 일일 호출 제한 집계는 그대로 적용한다.
-검색·앱·MCP·셸 도구와 media credentials는 모델에 전달하지 않는다. Claude 계정의 usage credits/extra
-usage가 꺼져 있어야 하며(`CLAUDE_USAGE_CREDITS_DISABLED_CONFIRMED=true`) 결제 API 키로 전환하지 않는다.
+본편과 Shorts는 [Claude 실행기](claude-runtime.md)의 `claude-opus-5-5`를 기본으로 사용한다.
+본편 대본은 구독을 우선하고 Shorts는 API 크레딧을 우선한다. 계약별 순서는
+[ADR 0054](adr/0054-claude-api-credit-balance-is-the-limit.md)를 따른다.
+실행기는 정해진 스키마와 도구가 없는 세션을 사용한다. 자리 사용 중(`busy`)이나 구독 한도(`quota`)로
+실행 전에 거절된 요청은 예약을 반환하고 같은 ID로 확인할 수 있다. 회사 일일 호출 제한도 적용된다.
+Claude 계정은 추가 사용 크레딧을 끄고 `CLAUDE_USAGE_CREDITS_DISABLED_CONFIRMED=true`로 설정한다.
+
+### Claude 두 경로의 한도가 소진된 경우
+
+`CLAUDE_VIDEO_CODEX_FALLBACK_ENABLED=true`이면 본편과 Shorts의 대본·수정·썸네일·검수에 한해 전환할 수 있다.
+Claude 실행기는 구독이 실행 전에 한도로 거절한 영수증과 API 잔액 또는 Console 지출 한도의 유효한 중지를 확인한다.
+같은 요청 ID로 앞서 실행됐는지 불명확하면 대사 대상으로 남긴다. 확인이 끝나면 Claude 영수증에 `handed_off`를 먼저 기록한다.
+
+영상 워커는 전환된 단계를 `-codex`가 붙은 별도 ID로 ChatGPT 구독의 `gpt-6-astra`에 맡긴다.
+Claude의 `max`는 Codex의 `xhigh`로 요청한다. 대본과 화면 검수는 기존 계약과 품질 검사를 거친다.
+영상과 브리핑은 별도 실행 잠금을 쓰며 ChatGPT 구독 한도는 공유한다.
+Codex를 사용한 본편 또는 Shorts는 해당 Slack 전달 글에 제작 경로를 한 줄 기록한다.
+
+설정의 기본값은 `false`다. [정식 릴리스](adr/0045-ci-green-main-releases-itself.md)에서 운영 설정으로 활성화한다.
+다시 `false`로 적용하면 새 전환이 중지되고 이미 전환된 요청은 고정된 영수증을 따른다.
+Codex 응답이 불명확하면 원래 ID의 영수증을 확인한다. [과거 두 회차 검증](project/VIDEO-CODEX-FALLBACK-20261202.md).
+
+### 음성
+
 Runway 음성은 OAuth로 `https://mcp.runwayml.com/mcp`에 연결한다.
 [공식 Runway 안내](https://help.runwayml.com/hc/en-us/articles/51931843164691-Connecting-to-Runway-MCP)에
 따르면 이 MCP는 웹 계정 크레딧을 사용한다. `dev.runwayml.com/mcp`와 직접 유료 API로 전환하지 않는다.
@@ -401,6 +417,7 @@ docker compose -f deploy/compose.yaml -f deploy/video.compose.yaml exec video-wo
 | `VIDEO_REASONING_EFFORT` | xhigh | 대본 작성·화면 카드 수정의 추론 강도(high/xhigh/max). 새 작업의 policy에 고정 |
 | `VIDEO_REVIEW_EFFORT` | max | 대본 검토·최종 화면 검수·채널 전략 리포트의 추론 강도. 새 작업의 policy에 고정(이전 작업은 단일 강도 유지) |
 | `VIDEO_MODEL_RUNTIME_URL` | http://claude-runtime:8080 | 기존 Claude 실행기 내부 주소 |
+| `CLAUDE_VIDEO_CODEX_FALLBACK_ENABLED` | false | Claude 구독과 API 크레딧의 실행 전 거절이 확인된 영상 단계의 Codex 전환 |
 | `VIDEO_VOICE` | Chris (배포 기본값) | `VIDEO_VOICE_ID`가 있으면 접수 기록의 이름표로만 쓴다. ID가 비어 있으면 Runway preset 이름(예: Vincent)으로 만든다 |
 | `VIDEO_VOICE_ID` | PDoCXqBQFGsvfO0hNkEs (배포 기본값) | Runway 음성 라이브러리 ID(search_voices, eleven_v4 전용). 소유자 선택 2026-11-05: Chris - Warm and Clear(젊은 남성, 밝고 또렷함, 서울; 그 전 2026-11-04 Anna Kim). preset 대신 이 목소리로 만들고 새 작업의 policy에 고정한다. 바꾸면 고정 문구(BRAND)도 새 목소리로 다시 녹음된다 |
 | `VIDEO_ALIGNMENT_MODEL` | small | 실제 음성 검증·자막 시점용 로컬 모델/경로 |

@@ -28,6 +28,7 @@ from .claude_api import API_VERSION, PRICES, ApiNotExecuted, Budget, call, cost_
 from .claude_company import company_request
 from .codex_runner import ProcessRunner, atomic_json, request_digest, strict_json
 from .routing import CLAUDE_FABLE, own_lane
+from .video_contracts import VIDEO_CODEX_HANDOFF, VIDEO_CONTRACTS, VideoModelRequest, video_output_schema
 
 LOG = logging.getLogger(__name__)
 
@@ -63,6 +64,7 @@ class ClaudeConfig:
     # The owner's API credit lane: off unless enabled; the credit balance is its limit (no service cap since 2026-11-23).
     api_enabled: bool = False
     api_key_file: Path | None = None
+    video_codex_fallback_enabled: bool = False
 
     def __post_init__(self):
         if not math.isfinite(self.timeout_seconds) or not 0 < self.timeout_seconds <= 600:
@@ -99,8 +101,7 @@ def environment(config, source):
 
 # Contracts only this runtime serves. contracts.py is also a render-task input (release.render_changes), so a contract
 # no other runtime knows is added here: the render image and codex-runtime stay as they are.
-# video_thumbnail_v1: the episode thumbnail designed per episode (owner, 2026-11-06; video/thumbnail.py).
-CLAUDE_ONLY = ("newsletter_v1", "video_thumbnail_v1")
+CLAUDE_ONLY = ("newsletter_v1",)
 # Contracts the owner approved for the API credit lane first; every other contract uses the subscription first and
 # reaches the API only when the subscription refused before running anything (auth or quota).
 API_FIRST = frozenset({"video_shorts_v1", "newsletter_v1", "video_performance_v1", "video_weekly_v1",
@@ -123,13 +124,14 @@ API_ONLY_WAIT = 300
 UNCERTAIN_PAUSE_SECONDS = 1800
 # API outcomes that may have executed: the same request ID never goes to the API again (spec 9-3).
 API_SPENT = frozenset({"consumed", "uncertain", "timeout"})
+VIDEO_EXHAUSTION_PAUSES = frozenset({"credit", "spend_limit"})
 CLI_OUTCOMES = frozenset({"auth", "quota", "uncertain", "invalid_output", "timeout"})
 TOKENS = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
 REVIEW_INVALID = "Claude output did not satisfy the independent review contract."
 
 
-class ClaudeRequest(ProviderRequest):
-    output_contract: Literal[ProviderRequest.model_fields["output_contract"].annotation.__args__ + CLAUDE_ONLY] = (
+class ClaudeRequest(VideoModelRequest):
+    output_contract: Literal[VideoModelRequest.model_fields["output_contract"].annotation.__args__ + CLAUDE_ONLY] = (
         "agent_decision")
     # The API credit lane or nothing: the runtime never gives this turn the shared CLI slot and answers busy (nothing
     # ran) when the API cannot take it. An email asked while an episode held the slot (owner, 2026-11-05, until it had its
@@ -142,12 +144,6 @@ class ClaudeRequest(ProviderRequest):
             raise ValueError("Only API-first work may ask for the API lane alone")
         if self.output_contract not in CLAUDE_ONLY:
             return super().scoped_output()
-        if self.output_contract == "video_thumbnail_v1":
-            # A video turn like the visual review: tool-free, and it looks at the episode's pictures.
-            if (not self.request_id.startswith("video-") or self.web_search or self.session is not None
-                    or self.brief_deadline_unix is not None):
-                raise ValueError("Thumbnail output requires a tool-free video request")
-            return self
         if (not self.request_id.startswith("newsletter-") or self.web_search or self.session is not None
                 or self.attachments or self.brief_deadline_unix is not None):
             raise ValueError("Newsletter output requires a tool-free newsletter request")
@@ -185,19 +181,8 @@ def output_schema(request):
         from .claude_company import schema
 
         return schema(request), request.output_contract, "회사 업무 응답 완료"
-    if request.output_contract in {"video_plan_v1", "video_review_v1", "video_episode_v1", "video_visual_review_v1",
-                                   "video_screen_fix_v1", "video_script_fix_v1", "video_shorts_v1"}:
-        from ..video.contracts import VideoPlan, VideoReview, VisualReview
-        from ..video.episode import EpisodePlan, ScreenFix, ScriptFix
-        from ..video.shorts import ShortsPlan
-
-        return {"video_plan_v1": (VideoPlan, "Video plan", "영상 대본 작성 완료"),
-                "video_episode_v1": (EpisodePlan, "Video episode", "영상 장면 구성 완료"),
-                "video_review_v1": (VideoReview, "Video adaptation review", "영상 각색 검토 완료"),
-                "video_visual_review_v1": (VisualReview, "Video visual review", "영상 화면 검수 완료"),
-                "video_screen_fix_v1": (ScreenFix, "Video screen fix", "영상 화면 수정 완료"),
-                "video_script_fix_v1": (ScriptFix, "Video script revision", "영상 대본 부분 수정 완료"),
-                "video_shorts_v1": (ShortsPlan, "Video Shorts cut", "쇼츠 대본 작성 완료")}[request.output_contract]
+    if request.output_contract in VIDEO_CONTRACTS:
+        return video_output_schema(request.output_contract)
     if request.output_contract in {"video_performance_v1", "video_weekly_v1", "video_answer_v1"}:
         from ..video.analytics_contracts import StrategyReport, VideoAnswer, VideoPerformance
 
@@ -205,10 +190,6 @@ def output_schema(request):
                 "video_weekly_v1": (StrategyReport, "Channel strategy report", "채널 전략 리포트 작성 완료"),
                 "video_answer_v1": (VideoAnswer, "Video performance answer", "영상 성과 답변 완료")}[
             request.output_contract]
-    if request.output_contract == "video_thumbnail_v1":
-        from ..video.thumbnail import ThumbnailDesign
-
-        return ThumbnailDesign, "Video thumbnail", "썸네일 구성 완료"
     if request.output_contract == "newsletter_v1":
         from ..newsletter.contracts import NewsletterDraft
 
@@ -330,7 +311,9 @@ def parse_result(request, output):
         messages = [e for e in events if e.get("type") == "assistant"]
         errors = [e.get("error") for e in messages if e.get("error")]
         if errors and not any(e.get("message", {}).get("usage", {}).get("output_tokens", 0) for e in messages):
-            if all(error == "rate_limit" for error in errors):
+            if (all(message.get("error") == "rate_limit" for message in messages)
+                    and not any(result.get("structured_output") is not None or result.get("is_error") is False
+                                for result in results)):
                 raise ProviderFault("quota", "Claude subscription allowance is unavailable.", 900)
             if all(error == "authentication_failed" for error in errors):
                 raise ProviderFault("auth", "Renew the official Claude subscription login.")
@@ -455,6 +438,11 @@ class ClaudeRunner:
                 if result.request_id != identity or result.provider != "claude":
                     raise ValueError("Result mismatch")
                 return result
+            if receipt["state"] == "handed_off":
+                proof = receipt["handoff"]
+                if proof.get("subscription") != "quota" or proof.get("api") not in VIDEO_EXHAUSTION_PAUSES:
+                    raise ValueError("Invalid video handoff")
+                raise ProviderFault(VIDEO_CODEX_HANDOFF, "Both Claude video lanes refused before execution.")
             if receipt["state"] == "deferred":
                 delay = max(0, math.ceil(receipt["retry_at"] - time.time()))
                 if delay:
@@ -700,8 +688,39 @@ class ClaudeRunner:
         self.claims.add(request.request_id)
         try:
             return await self._route(request)
+        except ProviderFault as fault:
+            self._handoff_video(request, fault)
+            raise
         finally:
             self.claims.discard(request.request_id)
+
+    def _handoff_video(self, request, fault):
+        if (fault.code != "quota" or not self.config.video_codex_fallback_enabled
+                or request.output_contract not in VIDEO_CONTRACTS or getattr(request, "api_only", False)
+                or not self._lane_on() or not self._key_present()):
+            return
+        path = self.config.jobs_dir.resolve() / f"{request.request_id}.json"
+        receipt = self._receipt(path)
+        if (not receipt or receipt.get("state") != "deferred" or receipt.get("fault") != "quota"
+                or receipt.get("input_digest") != request_digest(request)):
+            return
+        attempts = attempts_of(receipt)
+        if (not any(a.get("backend") == "subscription" and a.get("outcome") == "quota" for a in attempts)
+                or any((a.get("backend"), a.get("outcome")) not in {
+                    ("subscription", "quota"), ("subscription", "auth"), ("api", "not_executed")
+                } for a in attempts)):
+            return
+        try:
+            pause = self._budget().paused()
+            if pause is None or pause["reason"] not in VIDEO_EXHAUSTION_PAUSES:
+                return
+            # Freeze the refused Claude ID before telling the worker it can create the Codex ID.
+            atomic_json(path, {**receipt, "state": "handed_off", "handoff": {
+                "subscription": "quota", "api": pause["reason"], "at": self.clock(),
+            }})
+        except (OSError, ValueError):
+            return  # Without a verified pause and durable handoff, the original quota refusal stands.
+        raise ProviderFault(VIDEO_CODEX_HANDOFF, "Both Claude video lanes refused before execution.")
 
     async def _route(self, request):
         directory = self.config.jobs_dir.resolve()
@@ -870,6 +889,8 @@ class ClaudeRunner:
                     return "uncertain"
                 if receipt.get("state") == "complete":
                     return "completed"
+                if receipt.get("state") == "handed_off":
+                    return "kept"
                 if receipt.get("state") == "running":
                     return "uncertain"
                 if lane == "api" and receipt.get("state") == "failed" and receipt.get("fault") == "uncertain":
@@ -893,6 +914,7 @@ def runner_from_environment():
         config = ClaudeConfig(Path(auth), Path(jobs),
             usage_credits_disabled_confirmed=os.environ.get("CLAUDE_USAGE_CREDITS_DISABLED_CONFIRMED") == "true",
             api_enabled=os.environ.get("CLAUDE_API_ENABLED") == "true",
+            video_codex_fallback_enabled=os.environ.get("CLAUDE_VIDEO_CODEX_FALLBACK_ENABLED") == "true",
             api_key_file=Path(key_file) if key_file else None)
     except ValueError:
         raise ProviderFault("unavailable", "The Claude runtime configuration is invalid.") from None

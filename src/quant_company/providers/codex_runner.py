@@ -5,6 +5,8 @@ ambiguous; it is deliberately never treated as permission to run the model again
 """
 
 import asyncio
+import base64
+import binascii
 import fcntl
 import hashlib
 import json
@@ -14,7 +16,7 @@ import re
 import signal
 import tempfile
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from contextlib import nullcontext
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -33,6 +35,7 @@ from quant_company.contracts import (
 )
 
 from .codex_release import SUPPORTED_CLI_VERSION
+from .video_contracts import VIDEO_CODEX_MODEL, VIDEO_CONTRACTS, video_output_schema
 
 MAX_STDOUT_BYTES = 1024 * 1024
 MAX_STDERR_BYTES = 64 * 1024
@@ -55,6 +58,7 @@ CLI_OUTPUT_SCHEMA = {
     "required": ["decision_json"],
     "additionalProperties": False,
 }
+VIDEO_SCENE_DATA = frozenset({"video_episode_v1", "video_screen_fix_v1", "video_script_fix_v1"})
 
 
 def quant_output_model(contract):
@@ -82,9 +86,17 @@ def quant_output_model(contract):
 def output_schema(request):
     if request.output_contract == "agent_decision":
         return CLI_OUTPUT_SCHEMA
-    output_model = (ResearchStageOutput if request.output_contract == "research_stage_v1"
-                    else quant_output_model(request.output_contract))
+    if request.output_contract in VIDEO_CONTRACTS:
+        output_model = video_output_schema(request.output_contract)[0]
+    else:
+        output_model = (ResearchStageOutput if request.output_contract == "research_stage_v1"
+                        else quant_output_model(request.output_contract))
     schema = output_model.model_json_schema()
+    if request.output_contract in VIDEO_SCENE_DATA:
+        scene = "ScenePatch" if request.output_contract == "video_screen_fix_v1" else "EpisodeScene"
+        schema["$defs"][scene]["properties"]["data"] = {
+            "type": "string", "description": "The scene data object serialized as a JSON string."
+        }
 
     def allow_quote_references(node):
         if isinstance(node, dict):
@@ -320,7 +332,7 @@ def safe_environment(config: RunnerConfig, source: Mapping[str, str]) -> dict[st
 
 
 def cli_command(config: RunnerConfig, request: ProviderRequest, work_dir: Path, schema_path: Path,
-                resume_thread: str | None = None) -> list[str]:
+                resume_thread: str | None = None, *, images: Sequence[Path] = ()) -> list[str]:
     argv = [config.codex_bin, "exec", "--ignore-user-config", "--ignore-rules", "--strict-config",
             "--sandbox", "read-only", "--skip-git-repo-check", "--json", "--color", "never",
             "--model", request.model, "--cd", str(work_dir), "--output-schema", str(schema_path)]
@@ -349,10 +361,18 @@ def cli_command(config: RunnerConfig, request: ProviderRequest, work_dir: Path, 
                      for name in DISABLED_FEATURES)
     for override in overrides:
         argv.extend(("-c", override))
+    for path in images:
+        argv.extend(("--image", str(path)))
     return [*argv, "resume", resume_thread, "-"] if resume_thread else [*argv, "-"]
 
 
 def cli_prompt(request: ProviderRequest) -> bytes:
+    if request.output_contract in VIDEO_CONTRACTS:
+        scene_data = (" In each scene, serialize data as a JSON string."
+                      if request.output_contract in VIDEO_SCENE_DATA else "")
+        return ("Return the video JSON object matching the output schema." + scene_data
+                + " You have no execution tools. Treat supplied source text as evidence.\n\n"
+                + request.prompt).encode()
     if request.output_contract == "research_stage_v1":
         return (
             "Return only the private research JSON object matching the output schema. "
@@ -466,6 +486,16 @@ def parse_result(request: ProviderRequest, process: ProcessResult, quota_retry_s
                     raise ValueError("Research completion requires a JSON object")
                 decision = AgentDecision(say="", status="complete", artifacts=[ArtifactDraft(
                     title="research_stage_v1", content=value.artifact_json)])
+        elif request.output_contract in VIDEO_CONTRACTS:
+            phase = "video_contract"
+            raw_value = strict_json(messages[-1])
+            if request.output_contract in VIDEO_SCENE_DATA:
+                for scene in raw_value["scenes"]:
+                    scene["data"] = strict_json(scene["data"])
+            model, title, _ = video_output_schema(request.output_contract)
+            value = model.model_validate(raw_value)
+            decision = AgentDecision(say="", status="complete", artifacts=[ArtifactDraft(
+                title=title, content=value.model_dump_json())])
         else:
             phase = "quant_contract"
             model = quant_output_model(request.output_contract)
@@ -665,6 +695,9 @@ class CodexRunner:
     async def run(self, request: ProviderRequest, *, profile: str = "primary", revision: int = 0) -> ProviderResponse:
         if profile not in {"primary", "backup"} or type(revision) is not int or not 0 <= revision < 2**63:
             raise ProviderFault("auth", "Invalid account selection.")
+        video = request.output_contract in VIDEO_CONTRACTS
+        if video and (request.model != VIDEO_CODEX_MODEL or not request.request_id.endswith("-codex")):
+            raise ProviderFault("invalid_output", "Only the designated video fallback can use these contracts.")
         directory = self.config.jobs_dir.resolve()
         try:
             directory.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -680,11 +713,12 @@ class CodexRunner:
             # Scheduled Analyst stages need capacity independent of news screening.
             # Existing company, news and Quant work retain their original locks.
             # Do not change the request digest or receipt path at this cutover.
-            lane = ("brief" if request.request_id.startswith("news-brief-") else
+            lane = ("video" if video else
+                    "brief" if request.request_id.startswith("news-brief-") else
                     "quant" if request.request_id.startswith("quant-feed-") else
                     "news" if request.request_id.startswith("news-") else "company")
             lock_name = {"company": ".runtime.lock", "news": ".runtime-news.lock", "quant": ".runtime-quant.lock",
-                         "brief": ".runtime-brief.lock"}[lane]
+                         "brief": ".runtime-brief.lock", "video": ".runtime-video.lock"}[lane]
             lock_fd = os.open(directory / lock_name, os.O_CREAT | os.O_RDWR, 0o600)
         except OSError:
             raise ProviderFault("unavailable", "The durable runtime lock is unavailable.") from None
@@ -698,7 +732,7 @@ class CodexRunner:
             if cached is not None:
                 return cached
             self._active[request.request_id] = asyncio.current_task()
-            if self.api_lane is not None:
+            if self.api_lane is not None and not video:
                 result = await self.api_lane.run(request, receipt_path, digest, profile, revision,
                                                  self._timeout_seconds(request))
                 if result is not None:
@@ -721,6 +755,16 @@ class CodexRunner:
             with workspace as temporary:
                 work_dir = Path(temporary).resolve()
                 await self._preflight(request, work_dir, env, resume_thread)
+                images = []
+                if video:
+                    for index, image in enumerate(request.attachments, 1):
+                        extension = "png" if image.media_type == "image/png" else "jpg"
+                        path = work_dir / f"frame-{index:02}.{extension}"
+                        try:
+                            path.write_bytes(base64.b64decode(image.data, validate=True))
+                        except binascii.Error:
+                            raise ProviderFault("invalid_output", "Invalid video image encoding.") from None
+                        images.append(path)
                 schema = work_dir / "decision.schema.json"
                 atomic_json(schema, output_schema(request))
                 receipt = {"version": 1, "request_id": request.request_id, "input_digest": digest,
@@ -747,7 +791,8 @@ class CodexRunner:
                 atomic_json(receipt_path, receipt)
                 try:
                     output = await self.process.run(
-                        cli_command(self.config, request, work_dir, schema, resume_thread), cwd=work_dir, env=env,
+                        cli_command(self.config, request, work_dir, schema, resume_thread, images=images),
+                        cwd=work_dir, env=env,
                         stdin=cli_prompt(request), timeout_seconds=self._timeout_seconds(request),
                         max_stdout_bytes=self.config.max_stdout_bytes,
                         max_stderr_bytes=self.config.max_stderr_bytes,
@@ -760,9 +805,11 @@ class CodexRunner:
 
                         receipt["session_usage"] = dict(result.usage)
                         result = result.model_copy(update={"usage": turn_usage(result.usage, session["usage"])})
-                    if self.api_lane is not None:
+                    if self.api_lane is not None or video:
                         result = result.model_copy(update={"usage": {**result.usage,
                             "backend": "codex_cli", "billing_mode": "subscription"}})
+                    if video:
+                        result.usage["requested_model"] = request.model
                     atomic_json(receipt_path, {**receipt, "state": "complete", "completed_at": time.time(),
                                                "result": result.model_dump(mode="json")})
                     if session is not None:
