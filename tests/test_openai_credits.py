@@ -411,3 +411,33 @@ async def test_monthly_api_credit_refusal_pauses_until_next_month_without_purcha
     moment[0] = datetime.fromisoformat("2026-11-30T15:00:00Z").timestamp()
     await runtime.run(request.model_copy(update={"request_id": str(uuid4())}))
     assert len(calls) == 2 and len(cli_calls()) == 3
+
+
+async def test_market_notes_use_api_but_institution_handoff_is_subscription_only(credit_runtime):
+    runner, request, calls, cli_calls, *_ = credit_runtime
+    note = request.model_copy(update={"request_id": "news-market-note-" + "a" * 64})
+    handoff = request.model_copy(update={"request_id": "inst-sub-" + "b" * 64})
+    assert (await runner().run(note)).usage["billing_mode"] == "api_credit"
+    assert (await runner().run(handoff)).usage["billing_mode"] == "subscription"
+    assert len(calls) == 1 and len(cli_calls()) == 1
+
+
+@pytest.mark.parametrize("code, falls_back", [
+    ("credit_balance_exhausted", True),
+    ("api_key_spend_limit_exceeded", True),
+    ("rate_limit_exceeded", False),
+])
+async def test_market_note_billing_rejection_is_distinct_from_rate_limit(credit_runtime, code, falls_back):
+    runner, request, _, cli_calls, *_ = credit_runtime
+    note = request.model_copy(update={"request_id": "news-market-note-" + "a" * 64})
+    transport = httpx.MockTransport(lambda _: httpx.Response(429, json={"error": {"code": code}}))
+    runtime = runner(transport=transport)
+    if falls_back:
+        response = await runtime.run(note)
+        assert response.usage["billing_mode"] == "subscription"
+        assert await runtime.run(note) == response
+        assert len(cli_calls()) == 1
+    else:
+        with pytest.raises(ProviderFault, match="API rejected the market note"):
+            await runtime.run(note)
+        assert not cli_calls()
