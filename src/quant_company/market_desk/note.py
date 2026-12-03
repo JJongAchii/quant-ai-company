@@ -328,7 +328,7 @@ def request_for(revision, packet):
     if packet.get("context"):
         brief += " packet.context의 아침 브리핑은 배경으로만 읽는다. 인용하지 않고 그 안의 숫자도 쓰지 않는다."
     shown = {k: v for k, v in packet.items() if k not in {"stocks", "indices"}}
-    return ProviderRequest(request_id="news-market-desk-" + revision, model=MODEL, reasoning_effort="medium",
+    return ProviderRequest(request_id="news-market-note-" + revision, model=MODEL, reasoning_effort="medium",
                            prompt=brief + "\n" + json.dumps(NoteDraft.model_json_schema(), ensure_ascii=False)
                            + "\n" + json.dumps(shown, ensure_ascii=False))
 

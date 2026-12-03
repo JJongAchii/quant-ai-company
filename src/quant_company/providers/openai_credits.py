@@ -38,7 +38,8 @@ MAX_OUTPUT_TOKENS = 64000
 PRICES = {"gpt-6-astra": (10, 1, 50), "gpt-6.1-sol": (2, .1, 10)}
 DENIALS = {400, 401, 403, 404, 429}
 EXHAUSTED = {"credit_balance_exhausted", "organization_spend_limit_exceeded",
-             "project_spend_limit_exceeded", "organization_usage_limit_exceeded", "insufficient_quota"}
+             "project_spend_limit_exceeded", "api_key_spend_limit_exceeded",
+             "organization_usage_limit_exceeded", "insufficient_quota", "billing_hard_limit_reached"}
 
 
 class CreditGrant(StrictModel):
@@ -229,7 +230,7 @@ class OpenAICreditLane:
             return None
 
     async def run(self, request, path, digest, profile, revision, timeout):
-        if (request.request_id.startswith("news-market-desk-") or profile != "primary"
+        if (request.request_id.startswith(("news-market-desk-", "inst-sub-")) or profile != "primary"
                 or request.model not in PRICES or request.reasoning_effort is None
                 or request.web_search
                 or request.session is not None or request.attachments):
@@ -269,9 +270,17 @@ class OpenAICreditLane:
             self.status(grant, ledger, "api_reserved")
         try:
             status, data = await self.call(body, key, timeout)
-            if status in DENIALS:
-                code = (data.get("error") or {}).get("code") if isinstance(data, dict) else None
-                pause = grant.expires_at.timestamp() if code in EXHAUSTED else self.clock() + 60
+            error = data.get("error") if isinstance(data, dict) else None
+            code = (error.get("code") or error.get("type")) if isinstance(error, dict) else None
+            exhausted = isinstance(code, str) and code in EXHAUSTED
+            is_note = request.request_id.startswith("news-market-note-")
+            if status in DENIALS or (is_note and status == 402 and exhausted):
+                if is_note and not exhausted:
+                    with self.locked(grant) as ledger:
+                        ledger["entries"][request.request_id]["settled"] = 0
+                        self.status(grant, ledger, "api_note_refused")
+                    raise ProviderFault("unavailable", f"The API rejected the market note (HTTP {status}).")
+                pause = grant.expires_at.timestamp() if exhausted else self.clock() + 60
                 # Persist refusal before releasing the reservation or handing work to the CLI.
                 atomic_json(path, {**receipt, "state": "api_refused", "not_executed": True,
                                    "api_status": status})

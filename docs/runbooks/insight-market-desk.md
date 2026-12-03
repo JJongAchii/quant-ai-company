@@ -88,6 +88,8 @@ Insight Invest 설계 `docs/superpowers/specs/2026-11-27-intraday-market-note-de
 - 모든 문장은 데이터·보도·해석 중 하나로 표시되고, 숫자는 지도 문장이나 인용문에 있어야 한다(부호와 상승·하락 종목 수도
   같아야 한다). 지도에 없는 종목, 인용 불일치, 근거 없거나 단정한 해석, 인용문에 없는 계약·수주 같은 고유 사건, 매수·매도
   권유는 거절한다. 거절된 회차는 새 ID로 다시 요청하지 않는다.
+- 장중 노트는 등록된 OpenAI API 예산을 먼저 쓴다. 키·예산이 없거나 API가 크레딧·지출 한도로
+  거절하면 같은 요청을 Codex 구독으로 넘긴다. 결제 여부가 모호한 호출은 대사를 기다린다.
 - Codex가 한도·불가로 거절하면 그 회차는 건너뛴다(대기열이 바쁠 때만 기다린다). 20분 넘게 밀린 노트는 쓰지 않는다.
 - 시장 조치 보도는 장중(개장~마감 30분 뒤)에 코스피·코스닥을 조치 바로 앞에 적은 것만 센다. 사이드카는 시장마다 하루 한
   사건, 서킷브레이커는 단계마다 한 사건이다. 전날 회고·제도 해설·해외 시장 보도는 세지 않는다. 노트가 이미 다룬 사건은
@@ -102,3 +104,11 @@ Insight Invest 설계 `docs/superpowers/specs/2026-11-27-intraday-market-note-de
 발행 중지 시 운영 릴리스 설정에서 `INSIGHT_MARKET_BUCKET`을 비운다. 이때 Reporter 뉴스는 Slack 뉴스
 채널로 돌아간다. 마지막 게시물과 확인 시각은
 Insight Invest에 남고, 갱신이 늦으면 홈이 지연 상태를 표시한다.
+
+## 기관 리서치 구독 대체 실행
+
+Insight Invest의 API 추출 또는 검토가 잔액·월 예산 부족에 걸리면, 기존 편집기 인증서로
+`app/institutions/analysis/codex/request.json`을 읽는 루프가 Codex 구독을 호출한다. 요청 해시는
+본문과 분석 단계에 묶인다. 회사는 같은 해시의 `results/` 객체에 결과를 쓰고, Insight 폴러가
+스키마와 원문을 확인해 발행한다. 배포 시 Insight 스택의 `MarketDeskInstitutionFallbackAccess`가
+편집기 역할에 요청 읽기와 결과 쓰기를 부여한다. 구독 자격증명은 회사 Codex 런타임에 보관한다.

@@ -1,0 +1,87 @@
+import hashlib
+import io
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from quant_company.contracts import AgentDecision, ArtifactDraft, ProviderFault, ProviderResponse
+from quant_company.market_desk.institutions import REQUEST_KEY, RESULT_PREFIX, InstitutionFallback
+
+
+class StoreError(Exception):
+    def __init__(self, code):
+        self.response = {"Error": {"Code": code}}
+
+
+class Storage:
+    bucket = "insight-invest-datalake"
+
+    def __init__(self):
+        self.s3 = self
+        self.objects = {}
+
+    def get_object(self, **kwargs):
+        try:
+            return {"Body": io.BytesIO(self.objects[kwargs["Key"]])}
+        except KeyError:
+            raise StoreError("AccessDenied") from None
+
+    def list_objects_v2(self, **kwargs):
+        return {"Contents": [{"Key": key} for key in self.objects if key.startswith(kwargs["Prefix"])]}
+
+    def put_object(self, **kwargs):
+        assert kwargs["IfNoneMatch"] == "*"
+        self.objects[kwargs["Key"]] = kwargs["Body"]
+
+
+def put_request(storage):
+    fields = {
+        "version": 1, "document": "a" * 64, "analysis_key": "b" * 64 + ":v4", "stage": "review",
+        "instructions": "Check the claims.", "input": '{"claims": []}', "schema": {"type": "object"},
+    }
+    key = hashlib.sha256(json.dumps(fields, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    storage.objects[REQUEST_KEY] = json.dumps({**fields, "id": key}).encode()
+    return key
+
+
+class Provider:
+    def __init__(self):
+        self.ids = []
+        self.fault = None
+
+    async def run(self, request):
+        self.ids.append(request.request_id)
+        if self.fault:
+            raise self.fault
+        return ProviderResponse(request_id=request.request_id, usage={"billing_mode": "subscription"},
+            decision=AgentDecision(say="", status="complete",
+                                   artifacts=[ArtifactDraft(title="Review", content='{"verdicts": []}')]))
+
+
+@pytest.mark.asyncio
+async def test_inst_worker_writes_one_bound_subscription_result():
+    storage, provider = Storage(), Provider()
+    worker = InstitutionFallback(SimpleNamespace(), provider, storage=storage)
+    assert await worker.tick() == {"state": "idle"}
+    key = put_request(storage)
+    provider.fault = ProviderFault("quota", "Subscription quota", 120)
+    assert await worker.tick() == {"state": "waiting", "retry_after": 120}
+    provider.fault = None
+    assert await worker.tick() == {"state": "complete"}
+    assert await worker.tick() == {"state": "idle"}
+    assert provider.ids == ["inst-sub-" + key] * 2
+    saved = json.loads(storage.objects[RESULT_PREFIX + key + ".json"])
+    assert saved["id"] == key and saved["output"] == {"verdicts": []}
+
+
+@pytest.mark.asyncio
+async def test_inst_worker_rejects_mismatched_request_digest():
+    storage, provider = Storage(), Provider()
+    put_request(storage)
+    job = json.loads(storage.objects[REQUEST_KEY])
+    storage.objects[REQUEST_KEY] = json.dumps({**job, "input": "{}"}).encode()
+    worker = InstitutionFallback(SimpleNamespace(), provider, storage=storage)
+    with pytest.raises(ValueError, match="Invalid institutional fallback request"):
+        await worker.tick()
+    assert not provider.ids
