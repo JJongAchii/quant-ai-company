@@ -106,7 +106,8 @@ async def test_api_first_preserves_contract_model_account_and_cached_id(credit_r
 
 
 @pytest.mark.parametrize("condition", ["disabled", "no_key", "expired", "near_expiry", "future", "unconfirmed",
-                                       "small_budget", "invalid_grant", "unknown_model", "legacy_effort", "web", "session"])
+                                       "small_budget", "invalid_grant", "unknown_model", "legacy_effort",
+                                       "web", "session", "library_subscription"])
 async def test_ineligible_api_uses_subscription_without_exposing_key(credit_runtime, condition):
     runner, request, calls, cli_calls, update, config, configure = credit_runtime
     enabled = condition != "disabled"
@@ -133,12 +134,22 @@ async def test_ineligible_api_uses_subscription_without_exposing_key(credit_runt
         configure(tool_type="web_search")
     elif condition == "session":
         request = request.model_copy(update={"session": ProviderSession(id="existing-audit")})
+    elif condition == "library_subscription":
+        request = request.model_copy(update={"request_id": "lib-sub-" + "a" * 64})
     response = await runner(enabled=enabled).run(request)
     assert not calls and len(cli_calls()) == 1
     assert response.usage["input_tokens"] == 12
     invocation = json.dumps(cli_calls()[0])
     assert "SYNTHETIC_KEY" not in invocation and "OPENAI_API_KEY" not in invocation
     assert 'forced_login_method="chatgpt"' in cli_calls()[0]["args"]
+
+
+async def test_library_subscription_use_is_marked_even_with_paid_lane_off(credit_runtime):
+    runner, request, calls, cli_calls, *_ = credit_runtime
+    request = request.model_copy(update={"request_id": "lib-sub-" + "b" * 64})
+    result = await runner(enabled=False).run(request)
+    assert result.usage["billing_mode"] == "subscription"
+    assert len(cli_calls()) == 1 and not calls
 
 
 @pytest.mark.parametrize("status,code", [(429, "credit_balance_exhausted"), (429, "rate_limit_exceeded"),
