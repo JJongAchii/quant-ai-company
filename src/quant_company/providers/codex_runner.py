@@ -760,7 +760,7 @@ class CodexRunner:
 
                         receipt["session_usage"] = dict(result.usage)
                         result = result.model_copy(update={"usage": turn_usage(result.usage, session["usage"])})
-                    if self.api_lane is not None or request.request_id.startswith("lib-sub-"):
+                    if self.api_lane is not None or request.request_id.startswith(("lib-sub-", "inst-sub-")):
                         result = result.model_copy(update={"usage": {**result.usage,
                             "backend": "codex_cli", "billing_mode": "subscription"}})
                     atomic_json(receipt_path, {**receipt, "state": "complete", "completed_at": time.time(),

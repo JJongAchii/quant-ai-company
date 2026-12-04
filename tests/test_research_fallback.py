@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from quant_company.contracts import AgentDecision, ArtifactDraft, ProviderFault, ProviderResponse
-from quant_company.market_desk.library_notes import REQUEST_KEY, RESULT_PREFIX, LibraryNotesFallback
+from quant_company.market_desk.research_fallback import INSTITUTION_MAILBOX, LIBRARY_MAILBOX, ResearchFallback
 
 
 class StoreError(Exception):
@@ -35,13 +35,13 @@ class Storage:
         self.objects[kwargs["Key"]] = kwargs["Body"]
 
 
-def put_request(storage):
+def put_request(storage, mailbox, stage):
     fields = {
-        "version": 1, "document": "a" * 64, "analysis_key": "b" * 64 + ":v4", "stage": "review",
+        "version": 1, "document": "a" * 64, "analysis_key": "b" * 64 + ":v4", "stage": stage,
         "instructions": "Check the claims.", "input": '{"claims": []}', "schema": {"type": "object"},
     }
     key = hashlib.sha256(json.dumps(fields, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-    storage.objects[REQUEST_KEY] = json.dumps({**fields, "id": key}).encode()
+    storage.objects[mailbox.request_key] = json.dumps({**fields, "id": key}).encode()
     return key
 
 
@@ -60,28 +60,30 @@ class Provider:
 
 
 @pytest.mark.asyncio
-async def test_library_worker_writes_one_bound_subscription_result():
+@pytest.mark.parametrize(("mailbox", "stage"), [(LIBRARY_MAILBOX, "draft"), (INSTITUTION_MAILBOX, "extract")])
+async def test_worker_writes_one_bound_subscription_result(mailbox, stage):
     storage, provider = Storage(), Provider()
-    worker = LibraryNotesFallback(SimpleNamespace(), provider, storage=storage)
+    worker = ResearchFallback(SimpleNamespace(), provider, mailbox, storage=storage)
     assert await worker.tick() == {"state": "idle"}
-    key = put_request(storage)
+    key = put_request(storage, mailbox, stage)
     provider.fault = ProviderFault("quota", "Subscription quota", 120)
     assert await worker.tick() == {"state": "waiting", "retry_after": 120}
     provider.fault = None
     assert await worker.tick() == {"state": "complete"}
     assert await worker.tick() == {"state": "idle"}
-    assert provider.ids == ["lib-sub-" + key] * 2
-    saved = json.loads(storage.objects[RESULT_PREFIX + key + ".json"])
+    assert provider.ids == [mailbox.request_id_prefix + key] * 2
+    saved = json.loads(storage.objects[mailbox.result_key(key)])
     assert saved["id"] == key and saved["output"] == {"verdicts": []}
 
 
 @pytest.mark.asyncio
-async def test_library_worker_rejects_mismatched_request_digest():
+async def test_worker_rejects_mismatched_request_digest():
+    mailbox = LIBRARY_MAILBOX
     storage, provider = Storage(), Provider()
-    put_request(storage)
-    job = json.loads(storage.objects[REQUEST_KEY])
-    storage.objects[REQUEST_KEY] = json.dumps({**job, "input": "{}"}).encode()
-    worker = LibraryNotesFallback(SimpleNamespace(), provider, storage=storage)
-    with pytest.raises(ValueError, match="Invalid library fallback request"):
+    put_request(storage, mailbox, "review")
+    job = json.loads(storage.objects[mailbox.request_key])
+    storage.objects[mailbox.request_key] = json.dumps({**job, "input": "{}"}).encode()
+    worker = ResearchFallback(SimpleNamespace(), provider, mailbox, storage=storage)
+    with pytest.raises(ValueError, match="Invalid research fallback request"):
         await worker.tick()
     assert not provider.ids
