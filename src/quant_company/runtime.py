@@ -111,16 +111,19 @@ def news_loops(company, provider=None):
     loops = []
     desk = None
     if settings.insight_market_bucket:
-        from .market_desk.library_notes import LibraryNotesFallback
+        from .market_desk.research_fallback import INSTITUTION_MAILBOX, LIBRARY_MAILBOX, ResearchFallback
         from .market_desk.runner import MarketDesk
 
         desk = MarketDesk(company, editor.provider)
-        library = LibraryNotesFallback(settings, editor.provider)
+        library = ResearchFallback(settings, editor.provider, LIBRARY_MAILBOX)
+        institutions = ResearchFallback(settings, editor.provider, INSTITUTION_MAILBOX)
         loops += [
             Loop("insight-market-publication", desk.tick, timeout=120,
                  delay=lambda result: (result or {}).get("next_delay", 300)),
             Loop("insight-market-editor", desk.write_article, timeout=420, delay=45, lane=model),
             Loop("insight-library-notes", library.tick, timeout=420, lane=model,
+                 delay=lambda result: max(60, (result or {}).get("retry_after") or 0)),
+            Loop("insight-institution-fallback", institutions.tick, timeout=420, lane=model,
                  delay=lambda result: max(60, (result or {}).get("retry_after") or 0)),
         ]
     if settings.company_news_enabled:
