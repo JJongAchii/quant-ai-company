@@ -12,8 +12,16 @@ from .runner import BoardStorage
 
 # Whole publications (contracts.RESEARCH_PROMPT_MAX_CHARS); the runtime takes up to 16 MiB per request.
 MAX_BYTES = 8 * 1024 * 1024
+# A request file is read this far to find whose job it is. One larger, or without a job ID, cannot be answered.
+READ_LIMIT_BYTES = 32 * 1024 * 1024
+# How long a tick waits on the runtime. A longer run keeps going there, and a later tick collects it by the same ID.
+WAIT_SECONDS = 120
 MODEL = "gpt-6.1-sol"
 RETRYABLE = {"busy", "pending", "quota", "unavailable", "auth"}
+FIELDS = frozenset({"version", "id", "document", "analysis_key", "stage", "instructions", "input", "schema"})
+# Insight Invest numbers a stage it asks again (attempt) and a changed stage contract (revision). Both enter the job ID.
+NUMBERS = frozenset({"attempt", "revision"})
+JOB_ID = re.compile(r"[a-f0-9]{64}")
 
 
 @dataclass(frozen=True)
@@ -40,8 +48,10 @@ def _error_code(exc):
 
 
 def _job_request(job, mailbox):
-    if set(job) != {"version", "id", "document", "analysis_key", "stage", "instructions", "input", "schema"}:
+    if not FIELDS <= set(job) <= FIELDS | NUMBERS:
         raise ValueError("Invalid research fallback fields")
+    if any(type(job[name]) is not int or not 0 <= job[name] <= 1000 for name in NUMBERS & set(job)):
+        raise ValueError("Invalid research fallback numbers")
     payload = {name: value for name, value in job.items() if name != "id"}
     expected = hashlib.sha256(
         json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
@@ -69,7 +79,8 @@ class ResearchFallback:
         self.settings, self.provider, self.storage = settings, provider, storage
         self.mailbox = mailbox
 
-    def _read(self, key):
+    def _get(self, key, limit):
+        """The object's first limit + 1 bytes, or None when it does not exist."""
         s3, bucket = self.storage.s3, self.storage.bucket
         try:
             obj = s3.get_object(Bucket=bucket, Key=key)
@@ -88,7 +99,12 @@ class ResearchFallback:
                     return None
             raise
         with obj["Body"] as stream:
-            body = stream.read(MAX_BYTES + 1)
+            return stream.read(limit + 1)
+
+    def _read(self, key):
+        body = self._get(key, MAX_BYTES)
+        if body is None:
+            return None
         if len(body) > MAX_BYTES:
             raise ValueError("Oversize research fallback object")
         value = strict_json(body)
@@ -101,12 +117,24 @@ class ResearchFallback:
             self.storage = BoardStorage(
                 self.settings.insight_market_bucket, self.settings.insight_market_credential_endpoint
             )
-        job = self._read(self.mailbox.request_key)
-        if job is None:
+        body = self._get(self.mailbox.request_key, READ_LIMIT_BYTES)
+        if body is None:
             return None
-        request = _job_request(job, self.mailbox)
+        if len(body) > READ_LIMIT_BYTES:
+            raise ValueError("Oversize research fallback object")
+        job = strict_json(body)
+        if not isinstance(job, dict) or not isinstance(job.get("id"), str) or not JOB_ID.fullmatch(job["id"]):
+            raise ValueError("Research fallback request without a job ID")
         key = self.mailbox.result_key(job["id"])
-        return (request, key, job["id"]) if self._read(key) is None else None
+        if self._read(key) is not None:
+            return None
+        # A job that cannot run gets a failed result, so Insight Invest learns why and the mailbox moves on.
+        if len(body) > MAX_BYTES:
+            return None, key, job["id"], "too_large"
+        try:
+            return _job_request(job, self.mailbox), key, job["id"], None
+        except ValueError:
+            return None, key, job["id"], "invalid_request"
 
     def _write(self, key, payload):
         body = json.dumps(payload, ensure_ascii=True, allow_nan=False).encode()
@@ -123,28 +151,34 @@ class ResearchFallback:
         work = await asyncio.to_thread(self._next)
         if work is None:
             return {"state": "idle"}
-        request, key, job_id = work
+        request, key, job_id, reason = work
         payload = {"version": 1, "id": job_id}
-        try:
-            response = await self.provider.run(request)
-            decision = response.decision
-            if (response.provider != "codex" or response.request_id != request.request_id
-                    or response.usage.get("billing_mode") != "subscription"
-                    or decision.status != "complete" or len(decision.artifacts) != 1 or decision.messages
-                    or decision.tools or decision.delegations or decision.memories or decision.follow_up):
-                raise ValueError("Invalid research subscription response")
-            value = strict_json(decision.artifacts[0].content.encode())
-            if not isinstance(value, dict):
-                raise ValueError("Research result must be a JSON object")
-        except ProviderFault as fault:
-            if fault.code in RETRYABLE:
-                return {"state": "waiting", "retry_after": fault.retry_after_seconds}
-            payload |= {"state": "failed", "reason": fault.code}
-        except ValueError:
-            payload |= {"state": "failed", "reason": "invalid_output"}
+        if reason is not None:
+            payload |= {"state": "failed", "reason": reason}
         else:
-            usage = {k: response.usage[k] for k in ("input_tokens", "output_tokens", "cached_input_tokens")
-                     if type(response.usage.get(k)) is int}
-            payload |= {"state": "complete", "output": value, "model": MODEL, "usage": usage}
+            try:
+                response = await asyncio.wait_for(self.provider.run(request), WAIT_SECONDS)
+                decision = response.decision
+                if (response.provider != "codex" or response.request_id != request.request_id
+                        or response.usage.get("billing_mode") != "subscription"
+                        or decision.status != "complete" or len(decision.artifacts) != 1 or decision.messages
+                        or decision.tools or decision.delegations or decision.memories or decision.follow_up):
+                    raise ValueError("Invalid research subscription response")
+                value = strict_json(decision.artifacts[0].content.encode())
+                if not isinstance(value, dict):
+                    raise ValueError("Research result must be a JSON object")
+            except TimeoutError:
+                # Expected for a whole long document: the model lane is free again until the next tick.
+                return {"state": "waiting", "retry_after": 60}
+            except ProviderFault as fault:
+                if fault.code in RETRYABLE:
+                    return {"state": "waiting", "retry_after": fault.retry_after_seconds}
+                payload |= {"state": "failed", "reason": fault.code}
+            except ValueError:
+                payload |= {"state": "failed", "reason": "invalid_output"}
+            else:
+                usage = {k: response.usage[k] for k in ("input_tokens", "output_tokens", "cached_input_tokens")
+                         if type(response.usage.get(k)) is int}
+                payload |= {"state": "complete", "output": value, "model": MODEL, "usage": usage}
         await asyncio.to_thread(self._write, key, payload)
         return {"state": payload["state"]}
