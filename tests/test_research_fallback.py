@@ -124,6 +124,8 @@ async def test_attempt_and_revision_give_a_new_request_id():
     pytest.param("extract", {"attempt": -1}, False, id="attempt-negative"),
     pytest.param("extract", {"revision": 1001}, False, id="revision-too-high"),
     pytest.param("summarize", {}, False, id="unknown-stage"),
+    pytest.param(["extract"], {}, False, id="stage-list"),
+    pytest.param("extract", {"input": "[" * 200_000 + "]" * 200_000}, False, id="deep-input"),
 ])
 async def test_an_invalid_request_gets_a_failed_result_and_the_mailbox_moves_on(stage, changes, keep_id):
     storage, provider = Storage(), Provider()

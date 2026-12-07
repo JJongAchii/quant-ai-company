@@ -133,7 +133,9 @@ class ResearchFallback:
             return None, key, job["id"], "too_large"
         try:
             return _job_request(job, self.mailbox), key, job["id"], None
-        except ValueError:
+        # Malformed data raises these (an unhashable stage, input nested too deep to parse); anything else
+        # is our own bug and stays loud.
+        except (ValueError, TypeError, RecursionError):
             return None, key, job["id"], "invalid_request"
 
     def _write(self, key, payload):
