@@ -30,6 +30,7 @@ from quant_company.contracts import (
     ProviderResponse,
     ResearchStageOutput,
     ToolRequest,
+    is_research_request,
 )
 
 from .codex_release import SUPPORTED_CLI_VERSION
@@ -37,6 +38,8 @@ from .codex_release import SUPPORTED_CLI_VERSION
 MAX_STDOUT_BYTES = 1024 * 1024
 MAX_STDERR_BYTES = 64 * 1024
 MAX_RECEIPT_BYTES = 2 * 1024 * 1024
+# A whole publication from Insight Invest's research mailboxes runs up to the runtime's maximum (RunnerConfig).
+RESEARCH_TIMEOUT_SECONDS = 3600
 API_AUTH_VARIABLES = ("OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_ACCESS_TOKEN")
 DISABLED_FEATURES = (
     "shell_tool", "unified_exec", "shell_snapshot", "apps", "enable_mcp_apps",
@@ -546,6 +549,8 @@ class CodexRunner:
     def _timeout_seconds(self, request):
         from quant_company.briefing.execution import timeout_seconds
 
+        if is_research_request(request.request_id):
+            return RESEARCH_TIMEOUT_SECONDS
         return timeout_seconds(request) or self.config.timeout_seconds
 
     def _read_receipt(self, path: Path, digest: str, request_id: str, *, locked: bool = False,
@@ -677,14 +682,15 @@ class CodexRunner:
         if cached is not None:
             return cached
         try:
-            # Scheduled Analyst stages need capacity independent of news screening.
-            # Existing company, news and Quant work retain their original locks.
-            # Do not change the request digest or receipt path at this cutover.
+            # Scheduled Analyst stages need capacity independent of news screening, and a whole Insight Invest
+            # publication (up to an hour) must not hold company work. Existing company, news and Quant work retain
+            # their original locks. Do not change the request digest or receipt path at this cutover.
             lane = ("brief" if request.request_id.startswith("news-brief-") else
                     "quant" if request.request_id.startswith("quant-feed-") else
-                    "news" if request.request_id.startswith("news-") else "company")
+                    "news" if request.request_id.startswith("news-") else
+                    "research" if is_research_request(request.request_id) else "company")
             lock_name = {"company": ".runtime.lock", "news": ".runtime-news.lock", "quant": ".runtime-quant.lock",
-                         "brief": ".runtime-brief.lock"}[lane]
+                         "brief": ".runtime-brief.lock", "research": ".runtime-research.lock"}[lane]
             lock_fd = os.open(directory / lock_name, os.O_CREAT | os.O_RDWR, 0o600)
         except OSError:
             raise ProviderFault("unavailable", "The durable runtime lock is unavailable.") from None

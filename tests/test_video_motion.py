@@ -481,6 +481,13 @@ async def test_a_previous_version_that_does_not_fit_the_prompt_is_left_out(brief
     assert 'previous_version' not in sent_episodes(provider)[1] and 'Unbound number' in provider.calls[1].prompt
 
 
+
+def test_video_prompts_keep_the_company_prompt_limit():
+    from quant_company.contracts import PROMPT_MAX_CHARS
+    from quant_company.video import runner as runner_module
+
+    assert runner_module.PROMPT_LIMIT == PROMPT_MAX_CHARS == 90_000
+
 def test_upload_copy_template_and_checks():
     from datetime import date, datetime
 

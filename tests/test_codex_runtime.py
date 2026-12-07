@@ -961,6 +961,118 @@ async def test_http_auth_and_validation_never_echo_payload(fake_codex):
     assert not calls()
 
 
+RESEARCH_ID = "inst-sub-" + "a" * 64
+
+
+def test_only_research_requests_may_exceed_the_prompt_limit():
+    from quant_company.contracts import PROMPT_MAX_CHARS, RESEARCH_PROMPT_MAX_CHARS, is_research_request
+
+    assert (PROMPT_MAX_CHARS, RESEARCH_PROMPT_MAX_CHARS) == (90_000, 9_000_000)
+    for request_id in (RESEARCH_ID, "lib-sub-" + "a" * 64):
+        assert is_research_request(request_id)
+        request = ProviderRequest(request_id=request_id, model="gpt-6.1-sol", prompt="x" * 1_000_000)
+        assert len(request.prompt) == 1_000_000
+    assert not is_research_request("company-x")
+    ProviderRequest(request_id="company-x", model="gpt-6.1-sol", prompt="x" * 90_000)
+    with pytest.raises(ValidationError):
+        ProviderRequest(request_id="company-x", model="gpt-6.1-sol", prompt="x" * 90_001)
+    with pytest.raises(ValidationError):
+        ProviderRequest(request_id=RESEARCH_ID, model="gpt-6.1-sol", prompt="x" * 9_000_001)
+
+
+async def test_the_runtime_accepts_a_whole_document_research_request(fake_codex):
+    from quant_company.providers.client import wire_payload
+
+    config, _, calls = fake_codex
+    document = "x" * 1_000_000
+    request = ProviderRequest(request_id=RESEARCH_ID, model="gpt-6.1-sol", reasoning_effort="medium", prompt=document)
+    app = create_app(runner=runner_for(config), token="token")
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://runtime") as client:
+        response = await client.post("/v1/turns", json=wire_payload(request), headers={"Authorization": "Bearer token"})
+    assert response.status_code == 200
+    assert response.json()["request_id"] == RESEARCH_ID
+    assert len(calls()) == 1 and document in calls()[0]["stdin"]
+
+
+async def test_the_runtime_keeps_the_request_limit_for_other_requests(fake_codex):
+    from quant_company.providers.client import wire_payload
+
+    config, _, calls = fake_codex
+    app = create_app(runner=runner_for(config), token="token")
+    headers = {"Authorization": "Bearer token", "Content-Type": "application/json"}
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://runtime") as client:
+        for request_id, status in (("company-x", 413), (RESEARCH_ID, 200)):
+            request = ProviderRequest(request_id=request_id, model="gpt-6.1-sol",
+                                      prompt="Review the source and return a decision.")
+            # Valid JSON: trailing whitespace takes the body past the 512 KiB limit for ordinary requests.
+            body = json.dumps(wire_payload(request)).encode() + b" " * 600_000
+            response = await client.post("/v1/turns", content=body, headers=headers)
+            assert response.status_code == status
+            if status == 413:
+                assert response.json()["code"] == "invalid_request"
+    assert len(calls()) == 1
+
+
+async def test_research_requests_run_on_their_own_lane(fake_codex, request_model):
+    config, configure, calls = fake_codex
+    configure(mode="delay", delay_seconds=1)
+    requests = [request_model.model_copy(update={"request_id": identity}) for identity in ("company-x", RESEARCH_ID)]
+    operations = [asyncio.create_task(runner_for(config).run(request)) for request in requests]
+    try:
+        async with asyncio.timeout(3):
+            while len(calls()) < 2:
+                await asyncio.sleep(0.01)
+        assert all(not operation.done() for operation in operations)
+        for identity in ("inst-sub-" + "b" * 64, "lib-sub-" + "b" * 64):
+            with pytest.raises(ProviderFault) as caught:
+                await runner_for(config).run(request_model.model_copy(update={"request_id": identity}))
+            assert caught.value.code == "busy"
+        await asyncio.gather(*operations)
+        assert len(calls()) == 2
+        assert {json.loads(p.read_text())["execution_lane"] for p in config.jobs_dir.glob("*.json")} == {
+            "company", "research"}
+    finally:
+        for operation in operations:
+            operation.cancel()
+        await asyncio.gather(*operations, return_exceptions=True)
+
+
+async def test_research_requests_get_the_runtime_maximum_time(fake_codex, request_model):
+    from dataclasses import replace
+
+    from quant_company.providers.codex_runner import ProcessRunner
+
+    config, _, calls = fake_codex
+    config = replace(config, timeout_seconds=300)
+    seen = []
+
+    class Recording(ProcessRunner):
+        async def run(self, argv, **kwargs):
+            if kwargs.get("stdin"):  # the model turn, not the empty-stdin configuration probe
+                seen.append(kwargs["timeout_seconds"])
+            return await super().run(argv, **kwargs)
+
+    for identity in (RESEARCH_ID, "lib-sub-" + "a" * 64, "company-x"):
+        await runner_for(config, process_runner=Recording()).run(request_model.model_copy(update={"request_id": identity}))
+    assert seen == [3600, 3600, 300]
+    assert len(calls()) == 3
+
+
+async def test_an_old_running_research_receipt_is_not_replayed_after_the_lane_change(fake_codex, request_model):
+    config, _, calls = fake_codex
+    request = request_model.model_copy(update={"request_id": RESEARCH_ID})
+    config.jobs_dir.mkdir()
+    path = config.jobs_dir / (request.request_id + ".json")
+    receipt = {"version": 1, "request_id": request.request_id, "input_digest": request_digest(request),
+               "state": "running", "execution_lane": "company", "started_at": time.time()}
+    atomic_json(path, receipt)
+    with pytest.raises(ProviderFault) as caught:
+        await runner_for(config).run(request)
+    assert caught.value.code == "uncertain"
+    assert json.loads(path.read_text()) == receipt
+    assert not calls()
+
+
 async def test_client_treats_lost_response_as_uncertain_without_retry(request_model):
     calls = []
 

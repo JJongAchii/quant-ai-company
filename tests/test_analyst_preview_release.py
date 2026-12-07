@@ -176,6 +176,39 @@ def test_only_canonical_owned_analyst_can_receive_permission_correction():
         release.merged_roles(custom, [director, proposed], [director, prior])
 
 
+
+def test_a_full_cutover_waits_for_a_running_research_call(tmp_path, monkeypatch):
+    state = tmp_path / 'state'
+    (state / 'config').mkdir(parents=True)
+    (state / 'codex/jobs').mkdir(parents=True)
+    raw = b'SLACK_ALLOWED_CHANNELS=["CEXISTING"]\nPINNED_CODEX_RUNTIME_IMAGE=old-codex-runtime\n'
+    roles = b'[{"id":"director","active":true}]'
+    (state / 'config/runtime.env').write_bytes(raw)
+    (state / 'config/roles.json').write_bytes(roles)
+    previous, target, _ = trees(tmp_path)
+    journal = state / 'preview.json'
+    journal.write_text(json.dumps({'phase': 'staged', 'base': previous.name, 'commit': target.name,
+                                  'owner_approval': 'user-preview-approved',
+                                  'evaluation_edition': '00000000-0000-0000-0000-000000000000',
+                                  'preserve_codex_runtime': False,
+                                  'env_sha256': release.digest(raw), 'roles_sha256': release.digest(roles)}))
+    args = SimpleNamespace(base=previous.name, commit=target.name, approval='user-preview-approved',
+                           channel='CBRIEF', owner='UOWNER', evaluation_edition='00000000-0000-0000-0000-000000000000')
+    before = {'/quant-company-' + name + '-1': {'running': True, 'image': 'old-' + name}
+              for name in release.SERVICES}
+    before['/quant-company-' + release.NEW_SERVICE + '-1'] = {'running': True, 'image': 'owned-older-data-image'}
+    module = SimpleNamespace(atomic=lambda path, data: path.write_bytes(data), link=lambda path: None)
+    monkeypatch.setattr(release, 'STATE', state)
+    monkeypatch.setattr(release, 'inventory', lambda: before)
+    monkeypatch.setattr(release, 'available_memory', lambda: 2048)
+    monkeypatch.setattr(release, 'compose', lambda *a, **kw: None)
+    monkeypatch.setattr(release, 'run', lambda *a, **kw: pytest.fail('the cutover went past a busy research lane'))
+    # Insight Invest's research mailbox requests hold their own lane (up to an hour) since 2026-12-07.
+    with (state / 'codex/jobs/.runtime-research.lock').open('a') as busy:
+        release.fcntl.flock(busy, release.fcntl.LOCK_EX | release.fcntl.LOCK_NB)
+        with pytest.raises(BlockingIOError):
+            release.cutover(args, previous, target, module, journal)
+
 @pytest.mark.parametrize('preserve_runtime', [False, True])
 def test_busy_model_drain_restores_only_stopped_workers_without_killing_primary(tmp_path, monkeypatch, preserve_runtime):
     state = tmp_path / 'state'

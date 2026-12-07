@@ -508,3 +508,14 @@ async def test_shared_scope_is_only_passed_to_a_claude_runner():
     client = RuntimeClient("http://runtime", "private", expected_provider="claude",
                            transport=httpx.ASGITransport(app=app))
     assert await client.cancel("some-turn", shared_only=True) == "cancelled" and seen == ["some-turn"]
+
+
+def test_claude_only_contracts_keep_the_prompt_limit():
+    from pydantic import ValidationError
+
+    from quant_company.providers.claude_runner import ClaudeRequest
+
+    fields = dict(request_id="newsletter-fixture-9", model="claude-opus-5-5", output_contract="newsletter_v1")
+    ClaudeRequest(prompt="x" * 90_000, **fields)
+    with pytest.raises(ValidationError):
+        ClaudeRequest(prompt="x" * 90_001, **fields)

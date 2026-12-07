@@ -11,11 +11,13 @@ from fastapi import FastAPI, Request
 from pydantic import ValidationError
 from starlette.responses import JSONResponse
 
-from quant_company.contracts import ProviderFault, ProviderRequest
+from quant_company.contracts import ProviderFault, ProviderRequest, is_research_request
 from quant_company.providers.codex_release import SUPPORTED_CLI_VERSION
 from quant_company.providers.codex_runner import CodexRunner, RunnerConfig, strict_json
 
 MAX_REQUEST_BYTES = 512 * 1024
+# A whole publication from Insight Invest's research mailboxes (contracts.RESEARCH_PROMPT_MAX_CHARS).
+RESEARCH_MAX_REQUEST_BYTES = 16 * 1024 * 1024
 FAULT_STATUS = {"quota": 429, "auth": 401, "busy": 409, "uncertain": 409,
                 "timeout": 502, "invalid_output": 502, "unavailable": 502}
 
@@ -49,6 +51,7 @@ def runner_from_environment() -> CodexRunner:
 
 def create_app(*, runner: CodexRunner | None = None, token: str | None = None,
                runner_factory=None, max_request_bytes: int = MAX_REQUEST_BYTES,
+               max_research_request_bytes: int = RESEARCH_MAX_REQUEST_BYTES,
                request_model: type[ProviderRequest] = ProviderRequest) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -70,6 +73,10 @@ def create_app(*, runner: CodexRunner | None = None, token: str | None = None,
         if not hmac.compare_digest(supplied.encode(), f"Bearer {secret}".encode()):
             raise ProviderFault("auth", "A valid runtime bearer token is required.")
 
+    def too_large() -> JSONResponse:
+        return JSONResponse({"code": "invalid_request", "message": "Request exceeds byte limit.",
+                             "retry_after_seconds": 0}, status_code=413)
+
     def get_runner() -> CodexRunner:
         if app.state.runner is None:
             app.state.runner = (runner_factory or runner_from_environment)()
@@ -87,10 +94,11 @@ def create_app(*, runner: CodexRunner | None = None, token: str | None = None,
             body = bytearray()
             async for part in request.stream():
                 body.extend(part)
-                if len(body) > max_request_bytes:
-                    return JSONResponse({"code": "invalid_request", "message": "Request exceeds byte limit.",
-                                         "retry_after_seconds": 0}, status_code=413)
+                if len(body) > max(max_request_bytes, max_research_request_bytes):
+                    return too_large()
             payload = request_model.model_validate(strict_json(body))
+            if len(body) > max_request_bytes and not is_research_request(payload.request_id):
+                return too_large()
             profile = request.headers.get("x-company-account", "primary")
             revision = int(request.headers.get("x-company-account-revision", "0"))
             if profile not in {"primary", "backup"} or not 0 <= revision < 2**63:
