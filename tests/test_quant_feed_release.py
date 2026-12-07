@@ -104,6 +104,9 @@ def test_cutover_and_rollback_preserve_independent_worker(release, tmp_path, mon
         assert [role for role in deployed if role["id"] == "quant_scout"] == [candidate_role]
     assert all("worker" not in command for root, command in commands)
     assert all("quant-feed-worker" not in command for root, command in commands if root == previous)
+    # Every Codex lane is drained, including the research mailboxes' own lane (2026-12-07).
+    assert {path.name for path in (state / "codex/jobs").iterdir()} == {
+        ".runtime.lock", ".runtime-news.lock", ".runtime-quant.lock", ".runtime-research.lock"}
     receipt = json.loads(journal.read_text())
     assert receipt["phase"] == ("rolled_back" if fail_migration else "preview_active")
     assert receipt["worker_at_cutover"] == worker_before

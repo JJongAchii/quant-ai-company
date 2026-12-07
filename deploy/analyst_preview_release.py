@@ -577,7 +577,8 @@ def cutover(args, previous, target, module, journal):
     try:
         compose(module, previous, 'stop', '-t', '1100', *drains)
         drain_locks = (('.runtime-brief.lock',) if receipt.get('preserve_codex_runtime') else
-                       ('.runtime.lock', '.runtime-news.lock', '.runtime-brief.lock', '.runtime-quant.lock'))
+                       ('.runtime.lock', '.runtime-news.lock', '.runtime-brief.lock', '.runtime-quant.lock',
+                        '.runtime-research.lock'))
         for name in drain_locks:
             lock = runtime_lock(STATE / 'codex/jobs' / name)
             locks.append(lock)

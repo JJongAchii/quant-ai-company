@@ -252,7 +252,8 @@ with c.db.transaction() as x:
             raise ValueError("external_activity_not_drained")
         module.compose(previous, "stop", "slack-socket", "dispatch")
         deadline = time.monotonic() + 1000
-        for relative in ("codex/jobs/.runtime.lock", "codex/jobs/.runtime-news.lock", "codex/jobs/.runtime-quant.lock", "claude/jobs/.runtime.lock"):
+        for relative in ("codex/jobs/.runtime.lock", "codex/jobs/.runtime-news.lock", "codex/jobs/.runtime-quant.lock",
+                         "codex/jobs/.runtime-research.lock", "claude/jobs/.runtime.lock"):
             path = STATE / relative
             if path.is_symlink():
                 raise ValueError("model_lock_symlink")

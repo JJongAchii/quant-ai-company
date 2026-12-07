@@ -1013,6 +1013,66 @@ async def test_the_runtime_keeps_the_request_limit_for_other_requests(fake_codex
     assert len(calls()) == 1
 
 
+async def test_research_requests_run_on_their_own_lane(fake_codex, request_model):
+    config, configure, calls = fake_codex
+    configure(mode="delay", delay_seconds=1)
+    requests = [request_model.model_copy(update={"request_id": identity}) for identity in ("company-x", RESEARCH_ID)]
+    operations = [asyncio.create_task(runner_for(config).run(request)) for request in requests]
+    try:
+        async with asyncio.timeout(3):
+            while len(calls()) < 2:
+                await asyncio.sleep(0.01)
+        assert all(not operation.done() for operation in operations)
+        for identity in ("inst-sub-" + "b" * 64, "lib-sub-" + "b" * 64):
+            with pytest.raises(ProviderFault) as caught:
+                await runner_for(config).run(request_model.model_copy(update={"request_id": identity}))
+            assert caught.value.code == "busy"
+        await asyncio.gather(*operations)
+        assert len(calls()) == 2
+        assert {json.loads(p.read_text())["execution_lane"] for p in config.jobs_dir.glob("*.json")} == {
+            "company", "research"}
+    finally:
+        for operation in operations:
+            operation.cancel()
+        await asyncio.gather(*operations, return_exceptions=True)
+
+
+async def test_research_requests_get_the_runtime_maximum_time(fake_codex, request_model):
+    from dataclasses import replace
+
+    from quant_company.providers.codex_runner import ProcessRunner
+
+    config, _, calls = fake_codex
+    config = replace(config, timeout_seconds=300)
+    seen = []
+
+    class Recording(ProcessRunner):
+        async def run(self, argv, **kwargs):
+            if kwargs.get("stdin"):  # the model turn, not the empty-stdin configuration probe
+                seen.append(kwargs["timeout_seconds"])
+            return await super().run(argv, **kwargs)
+
+    for identity in (RESEARCH_ID, "lib-sub-" + "a" * 64, "company-x"):
+        await runner_for(config, process_runner=Recording()).run(request_model.model_copy(update={"request_id": identity}))
+    assert seen == [3600, 3600, 300]
+    assert len(calls()) == 3
+
+
+async def test_an_old_running_research_receipt_is_not_replayed_after_the_lane_change(fake_codex, request_model):
+    config, _, calls = fake_codex
+    request = request_model.model_copy(update={"request_id": RESEARCH_ID})
+    config.jobs_dir.mkdir()
+    path = config.jobs_dir / (request.request_id + ".json")
+    receipt = {"version": 1, "request_id": request.request_id, "input_digest": request_digest(request),
+               "state": "running", "execution_lane": "company", "started_at": time.time()}
+    atomic_json(path, receipt)
+    with pytest.raises(ProviderFault) as caught:
+        await runner_for(config).run(request)
+    assert caught.value.code == "uncertain"
+    assert json.loads(path.read_text()) == receipt
+    assert not calls()
+
+
 async def test_client_treats_lost_response_as_uncertain_without_retry(request_model):
     calls = []
 
