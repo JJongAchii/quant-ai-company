@@ -359,11 +359,12 @@ class VideoRunner:
         return made
 
     async def illustrate(self, job, plan):
-        """Story pictures before speech (owner, 2026-10-12): photo requests first get a real, free-licensed photo
-        (one Commons lookup and one Claude check per plan), then one generated picture per tick for the rest.
-        True while pictures are still being looked up, checked, made or awaited."""
+        """Story pictures before speech (owner, 2026-10-12): photo requests get a real, free-licensed photo (one
+        Commons lookup and one Claude check per plan). No picture is generated (owner, 2026-12-07: real photos only):
+        one without a suitable photo is recorded as failed and shows its fallback, which a card draws only when it is
+        a real library photo, else the card shows its number on yellow. True while photos are looked up or checked."""
         from . import photos
-        from .illustrations import fresh_fallback, make_next, missing, recent_scenes
+        from .illustrations import fresh_fallback, missing, request_id
 
         recent = (job.get('qa') or {}).get('recent_thumbnails') or []
         if not missing(job, plan):
@@ -394,14 +395,12 @@ class VideoRunner:
             await asyncio.to_thread(self.store.update_qa, job, qa)
             await asyncio.to_thread(self.store.save, job, 'synthesizing')
             return True
-        made, waiting = await make_next(job, plan, self.images, self.settings, folder, recent_scenes(recent))
-        qa = dict(job.get('qa') or {})
+        made = dict(qa.get('illustrations') or {})
+        for item in missing(job, plan):
+            made[item.id] = {'request_id': request_id(job, item), 'failed': 'no_photo'}
         qa['illustrations'] = made
         await asyncio.to_thread(self.store.update_qa, job, qa)
-        if waiting:
-            await asyncio.to_thread(self.store.wait, job, 30, 'illustration_pending')
-        else:
-            await asyncio.to_thread(self.store.save, job, 'synthesizing')
+        await asyncio.to_thread(self.store.save, job, 'synthesizing')
         return True
 
     async def design_thumbnail(self, job, plan):

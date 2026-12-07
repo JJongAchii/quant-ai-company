@@ -1346,7 +1346,7 @@ def test_card_text_wraps_whole_and_stays_in_its_row_and_bars_follow_their_labels
     flow, counter, signals, bars, compare = laid_out(tmp_path, LAYOUT_SCENES)
     for scene in (flow, counter, signals, bars, compare):
         assert scene['problems'] == []
-    red, blue = 'rgb(255, 92, 102)', 'rgb(94, 155, 255)'
+    red, blue = 'rgb(214, 40, 57)', 'rgb(22, 82, 204)'
     rise, fall = bars['bars'][:2]
     assert rise['colour'] == red and fall['colour'] == blue and fall['left'] < rise['left']
     # A side value written as a pair without n takes the colour of its own arrow.

@@ -18,9 +18,9 @@ const gold = s => esc(nobreak(tie(s))).replace(/(\d(?:[\d,.]*\d)?\s?(?:%p|%|bp|�
 // The arrow comes from the direction field only: an arrow the script wrote is never drawn, and a +/- sign is dropped
 // only where the arrow replaces it (a level of -0.2% keeps its minus).
 const bare = (s, dir) => String(s).replace(dir ? /^\s*[▲▼+\-]\s*/ : /^\s*[▲▼]\s*/, '');
-const PLAY = '<svg viewBox="0 0 24 24" fill="#13130F"><path d="M6 3.5v17l14.5-8.5z"/></svg>';
-const MAIL = '<svg viewBox="0 0 24 24" fill="none" stroke="#FFD43B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.2"/><path d="M3.6 6.6 12 13l8.4-6.4"/></svg>';
-const DOWN = '<svg viewBox="0 0 24 24" fill="none" stroke="#13130F" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15M5.5 12.5 12 19l6.5-6.5"/></svg>';
+const PLAY = '<svg viewBox="0 0 24 24" fill="#FCC547"><path d="M6 3.5v17l14.5-8.5z"/></svg>';
+const MAIL = '<svg viewBox="0 0 24 24" fill="none" stroke="#0E141B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.2"/><path d="M3.6 6.6 12 13l8.4-6.4"/></svg>';
+const DOWN = '<svg viewBox="0 0 24 24" fill="none" stroke="#FCC547" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15M5.5 12.5 12 19l6.5-6.5"/></svg>';
 // A headline with a comma breaks after its first one, where its first phrase ends ('나스닥 1.11% 반등, / AI 칩 살 돈엔
 // 금리 10% 이상', not '… 반등, AI 칩 / 살 돈엔 …'); fit() keeps the break only where both parts fit a line each.
 const headline = s => {
@@ -45,7 +45,8 @@ const CARDS = {
     // The issue's one-line takeaway (its line in the list) leads; the number backs it up (owner, 10/21). A core issue's
     // card ends with what it means (그래서, 2026-10-27); a brief one is the number and one line.
     const dir = ARROW[d.dir] || '', brief = d.tier !== 'core';
-    const num = d.big ? `<div class="num"><span class="v ${d.dir || ''}" data-pop="0.35,0.45" data-fit>${dir}${esc(bare(d.big, ARROW[d.dir]))}</span>`
+    const word = /[가-힣].*[가-힣].*[가-힣]/.test(bare(d.big || '', ARROW[d.dir])) ? ' word' : '';
+    const num = d.big ? `<div class="num"><span class="v ${d.dir || ''}${word}" data-pop="0.35,0.45" data-fit>${dir}${esc(bare(d.big, ARROW[d.dir]))}</span>`
       + `<span class="l" data-in="0.55,0.4,0,-24">${esc(d.big_label)}</span></div>` : '';
     const tag = !brief && d.meaning ? `<span class="tag k1" data-in="1.1,0.4,14"><strong>그래서</strong> · ${gold(d.meaning)}</span>` : '';
     return `<div class="inner"><div class="pill" data-in="0,0.3,0,-50" data-fit><b>${d.k}</b>${esc(d.label)}<i>${d.k}/${d.n}</i></div>
@@ -125,7 +126,7 @@ function boot() {
   $('#segs').innerHTML = EP.scenes.map(() => '<div><i></i></div>').join('');
   EP.scenes.forEach((sc, i) => {
     const bg = document.createElement('div');
-    // No picture anywhere: a gradient, never a bare frame (the renderer reports the scene).
+    // No real photo of its own: the yellow scene, never a stand-in picture (owner, 2026-12-07).
     bg.className = 'bg' + (sc.bg ? (sc.blur ? ' blur' : '') : ' nophoto');
     if (sc.bg) bg.innerHTML = `<img src="${esc(sc.bg)}" alt="" style="transform-origin:${ORIGINS[i % ORIGINS.length]}"><div class="shade"></div>`;
     $('#bgs').appendChild(bg);
@@ -162,15 +163,16 @@ function seek(t) {
     else if (i === cur - 1 && fading) { bg.style.opacity = 1; bg.style.zIndex = 1; }
     else bg.style.opacity = 0;
     const img = $('img', bg);
-    if (img && (i === cur || (i === cur - 1 && fading))) img.style.transform = `scale(${(1 + 0.08 * clamp(lt / len)).toFixed(4)})`;
+    // The photo is centred across the top (translateX), the blurred cover fills the frame; both ease 6% closer.
+    if (img && (i === cur || (i === cur - 1 && fading)))
+      img.style.transform = `${bg.classList.contains('blur') ? '' : 'translateX(-50%) '}scale(${(1 + 0.06 * clamp(lt / len)).toFixed(4)})`;
     scenes[i].style.display = i === cur ? 'block' : 'none';
     if (i !== cur) return;
-    // Panels (a card, the signals) stand up from a slight backward tilt as they rise, like the episode's (2026-11-04).
+    // Text and blocks rise and fade in, flat (template v6: the backward tilt read as an effect).
     for (const e of $$('[data-in]', scenes[i])) {
       const [s, d = 0.4, dy = 30, dx = 0] = e.dataset.in.split(',').map(Number); const p = eo(prog(lt, s, d));
-      const tilt = e.classList.contains('card') || e.classList.contains('sigs') ? `perspective(1600px) rotateX(${((1 - p) * 9).toFixed(2)}deg) ` : '';
-      e.style.opacity = p; e.style.transformOrigin = tilt ? '50% 100%' : '';
-      e.style.transform = `${tilt}translate(${((1 - p) * dx).toFixed(1)}px,${((1 - p) * dy).toFixed(1)}px)`;
+      e.style.opacity = p;
+      e.style.transform = `translate(${((1 - p) * dx).toFixed(1)}px,${((1 - p) * dy).toFixed(1)}px)`;
     }
     // A number or the button grows the last few percent into place, without overshoot (the episode has no pops).
     for (const e of $$('[data-pop]', scenes[i])) {
@@ -178,6 +180,8 @@ function seek(t) {
       e.style.opacity = p; e.style.transform = `scale(${(0.92 + 0.08 * p).toFixed(4)})`;
     }
   });
+  // The header turns black on a yellow scene from the moment that scene starts.
+  document.body.classList.toggle('yellow', !EP.scenes[cur].bg);
   const q = $('#qbar'), shown = EP.question && QBAR.includes(EP.scenes[cur].type);
   // Hidden, it is out of the way of the opener's and the outro's credit; beside a credit it leaves it the right third.
   q.style.visibility = shown ? 'visible' : 'hidden'; fitBar(q, EP.scenes[cur].credit ? 520 : 870);

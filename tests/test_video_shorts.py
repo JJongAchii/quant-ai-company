@@ -525,8 +525,9 @@ def test_a_vertical_cut_renders_inside_the_shorts_safe_area(tmp_path):
     assert scenes[0]['t0'] == 0 and manifest['duration'] == pytest.approx(scenes[-1]['t1'], abs=.5)
     assert manifest['music'] is None and manifest['review']['audio'] == {}
     pictures = {p['scene']: p for p in manifest['pictures']}
-    assert set(pictures) == {s['id'] for s in scenes}  # every scene shows a picture
-    assert pictures['semis']['credit'] == '' and not any('without a picture' in f for f in manifest['findings'])
+    # Every scene but the yellow end screen shows the issue's photo (the episode's illustration is never shown).
+    assert set(pictures) == {s['id'] for s in scenes} - {'outro'}
+    assert pictures['semis']['credit'].startswith('자료사진') and not any('without a picture' in f for f in manifest['findings'])
     upload = (tmp_path / 'out' / 'shorts-upload.txt').read_text()
     assert plan.title in upload and '#Shorts' in upload and '관련 동영상' in upload and '|' not in upload.split('\n')[1]
     assert '[태그]\n반도체, S&P 500, 나스닥 종합' in upload  # the episode's tags (owner, 2026-11-09)
@@ -641,22 +642,22 @@ def test_every_scene_has_a_picture(tmp_path):
     built = ShortsRenderer(settings, WordAligner()).build(job, plan, bare, tmp_path / 'out', paths)
     shown = scene_classes(built['page'])
     # No thumbnail picture: the cover is issue 1's own picture (its photo card), sharp behind the opener and blurred
-    # behind the agenda and the outro; issue 2 has no picture of its own, so it shows the plain background, which is
-    # the design and no finding (owner, 2026-11-06).
+    # behind the agenda; issue 2 has no picture of its own, so it is yellow, which is the design and no finding (owner,
+    # 2026-11-06), and so is the end screen (template v6).
     assert {i: (bg, blur) for i, (bg, blur, _) in shown.items()} == {
         'opener': ('img/photo.png', False), 'agenda': ('img/photo.png', True), 'issue-1': ('img/photo.png', False),
-        'issue-2': (None, False), 'outro': ('img/photo.png', True)}
-    assert [i for i, (*_, cls) in shown.items() if 'nophoto' in cls] == ['issue-2']
+        'issue-2': (None, False), 'outro': (None, False)}
+    assert [i for i, (*_, cls) in shown.items() if 'nophoto' in cls] == ['issue-2', 'outro']
     assert not any('picture' in f for f in built['findings'])
     assert 'issue-2' not in {p['scene'] for p in built['pictures']}  # no credit for a picture not shown
-    # No picture anywhere (no reviewed library, no episode picture): a gradient, never a bare frame, and a finding for
-    # the scenes that always show the cover.
+    # No picture anywhere (no reviewed library, no episode picture): yellow scenes, never a bare frame, and a finding
+    # for the scenes that show the cover.
     settings.video_asset_dir = tmp_path / 'empty'
     built = ShortsRenderer(settings, WordAligner()).build(job, plan, bare, tmp_path / 'none', paths)
     shown = scene_classes(built['page'])
     assert all(bg is None and 'nophoto' in cls for bg, _, cls in shown.values()), shown
     assert [f for f in built['findings'] if 'picture' in f] == [
-        f'Shorts scene without a picture: {i}' for i in ('opener', 'agenda', 'outro')]
+        f'Shorts scene without a picture: {i}' for i in ('opener', 'agenda')]
 
 
 def test_an_issue_without_its_own_picture_shows_the_plain_background_not_another_issues(tmp_path):
@@ -671,11 +672,13 @@ def test_an_issue_without_its_own_picture_shows_the_plain_background_not_another
         ['illu.png', 'photo.png'], [], ['photo.png']]
     built = ShortsRenderer(settings, WordAligner()).build(job, plan, raw, tmp_path / 'out', tones(tmp_path, [4, 1, 6, 3, 3, 3], ffmpeg))
     shown = scene_classes(built['page'])
+    # The illustration is never shown (owner, 2026-12-07): issue 1 shows its own photo, so issue 3, whose only picture
+    # is that photo, is yellow like issue 2.
     assert {i: (bg, blur) for i, (bg, blur, _) in shown.items()} == {
-        'opener': ('img/illu.png', False), 'agenda': ('img/illu.png', True), 'issue-1': ('img/illu.png', False),
-        'issue-2': (None, False), 'issue-3': ('img/photo.png', False), 'outro': ('img/illu.png', True)}
+        'opener': ('img/photo.png', False), 'agenda': ('img/photo.png', True), 'issue-1': ('img/photo.png', False),
+        'issue-2': (None, False), 'issue-3': (None, False), 'outro': (None, False)}
     credits = {p['scene']: p['credit'] for p in built['pictures']}
-    assert 'issue-2' not in credits and credits['issue-3'] == '자료사진 · Fixture Author · CC BY 4.0'
+    assert 'issue-2' not in credits and credits['issue-1'] == '자료사진 · Fixture Author · CC BY 4.0'
     assert not any('picture' in f for f in built['findings'])
 
 
@@ -701,9 +704,10 @@ def test_two_issues_never_show_the_same_picture(tmp_path):
     built = ShortsRenderer(settings, WordAligner()).build(job, plan, episode_json, tmp_path / 'out',
                                                           tones(tmp_path, [4, 1, 6, 6, 3, 3], ffmpeg))
     shown = scene_classes(built['page'])
-    # Each 핵심 이슈 has its headline card (the illustration) and its photo card; issue 3 only the illustration.
+    # Each 핵심 이슈 has its headline card (the illustration, never shown) and its photo card; issue 3 only the
+    # illustration. Issue 1 takes the photo, so issue 2 and issue 3 are yellow.
     assert {i: shown[i][:2] for i in ('issue-1', 'issue-2', 'issue-3')} == {
-        'issue-1': ('img/illu.png', False), 'issue-2': ('img/photo.png', False), 'issue-3': (None, False)}
+        'issue-1': ('img/photo.png', False), 'issue-2': (None, False), 'issue-3': (None, False)}
     assert not any('picture' in f for f in built['findings'])
 
 
@@ -1687,7 +1691,7 @@ def test_cut_pictures_follow_the_lineup_scenes(tmp_path):
     raw = episode().model_dump(mode='json')
     plan = shorts()
     pictures = cut_pictures(job, raw, plan, settings, shelf, lineup(source(), raw))
-    assert pictures['issues'][0][0] == {'path': str(tmp_path / 'assets' / 'illu.png'), 'credit': ''}
+    assert pictures['issues'][0][0] == {'path': str(tmp_path / 'assets' / 'illu.png'), 'credit': '', 'photo': False}
     assert pictures['hook'] == pictures['cover'] == pictures['issues'][0][0]  # the episode thumbnail is fixture-illustration
     # Without the headline card's picture and the thumbnail, the issue shows its next cited card's (the photo).
     raw = without_pictures({**raw, 'thumbnail_image': ''}, 'head')
