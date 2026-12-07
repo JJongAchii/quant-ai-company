@@ -181,9 +181,10 @@ class Settings(BaseSettings):
     # Only the 15:30 regular-session close is supported; the after-market (16:00~20:00) basis is not.
     briefing_kr_close_basis: str = "regular"
     analyst_signals_enabled: bool = False
-    # The model of the signal turns alone (owner, 2026-11-24: Fable, not Codex); "" keeps the Analyst's own binding.
+    # The model of the signal turns alone; "" keeps the Analyst's own binding. Opus since 2026-12-07 (owner: Fable is too
+    # expensive): Fable needs the second CLI (claude-next), and it logged the shared subscription login out three times.
     # It applies while model assignments are on (model_policy.selection reads a task's own selection then).
-    analyst_signals_model: str = "claude-fable-5-2"
+    analyst_signals_model: str = "claude-opus-5-5"
     analyst_signals_effort: str = "high"
     tech_feed_enabled: bool = False
     tech_feed_publish_enabled: bool = False

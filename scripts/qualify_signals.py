@@ -206,7 +206,7 @@ async def qualify(*, admin: str | None, kind: str, edition: str, output: Path, l
     """Run one signal on the real path and write the receipt to output. Refused (before anything is created) without
     live, without a local cluster or without exactly one snapshot of the kind. provider replaces the CodexRunner in
     tests; the receipt then says no real model was called. claude_bin runs the signal model of the settings
-    (ANALYST_SIGNALS_MODEL, Fable) on ClaudeRunner with that CLI, as production does for signal turns."""
+    (ANALYST_SIGNALS_MODEL, Opus since 2026-12-07) on ClaudeRunner with that CLI, as production does for signal turns."""
     if not live:
         raise Refused("qualification_requires_live")
     admin = local_admin(admin)
@@ -303,13 +303,14 @@ async def qualify(*, admin: str | None, kind: str, edition: str, output: Path, l
 
 
 def local_claude_runner(claude_bin: str, jobs_dir: Path | None, timeout_seconds: int):
-    """ClaudeRunner as the Claude runtime builds it, with claude_bin as the Fable CLI. Run it inside
-    local_claude_login()."""
+    """ClaudeRunner as the Claude runtime builds it, with claude_bin as the CLI of every model (the runner still checks
+    the exact version production runs that model on). Run it inside local_claude_login()."""
     from quant_company.providers.claude_runner import ClaudeConfig, ClaudeRunner
 
     return ClaudeRunner(ClaudeConfig(
         auth_dir=Path.home() / ".claude", jobs_dir=jobs_dir or Path(tempfile.mkdtemp(prefix="signal-qualification-claude-")),
-        fable_binary=claude_bin, timeout_seconds=min(timeout_seconds, 600), usage_credits_disabled_confirmed=True))
+        binary=claude_bin, fable_binary=claude_bin, timeout_seconds=min(timeout_seconds, 600),
+        usage_credits_disabled_confirmed=True))
 
 
 @contextmanager
@@ -380,7 +381,7 @@ def main(argv=None):
     parser.add_argument("--jobs-dir", type=Path, help="Codex job receipts (default: a new temporary directory)")
     parser.add_argument("--codex-bin", default="codex", help="The validated Codex CLI (providers/codex_release.json)")
     parser.add_argument("--claude-bin", help="Run the signal model (ANALYST_SIGNALS_MODEL) on this Claude CLI "
-                        "(claude_runner.FABLE_CLI_VERSION for Fable) instead of Codex")
+                        "(claude_runner.cli_version of that model) instead of Codex")
     parser.add_argument("--timeout-seconds", type=int, default=960)
     args = parser.parse_args(argv)
     if not args.live:

@@ -166,7 +166,7 @@ def test_records_a_model_fault(script, tmp_path, admin, no_slack):
 
 
 def test_local_claude_login_only_while_the_run_is_open(script, tmp_path):
-    """The Fable qualification keeps the CLI's default login (no CLAUDE_CONFIG_DIR; USER finds the macOS keychain) and
+    """The Claude qualification keeps the CLI's default login (no CLAUDE_CONFIG_DIR; USER finds the macOS keychain) and
     leaves the runner's production environment untouched afterwards."""
     from quant_company.providers import claude_runner
 
@@ -178,4 +178,5 @@ def test_local_claude_login_only_while_the_run_is_open(script, tmp_path):
     after = claude_runner.environment(config, source)
     assert after["CLAUDE_CONFIG_DIR"] == str((tmp_path / "auth").resolve()) and "USER" not in after
     runner = script.local_claude_runner("/opt/claude-next", tmp_path / "jobs", 960)
-    assert (runner.config.fable_binary, runner.config.timeout_seconds) == ("/opt/claude-next", 600)
+    assert (runner.config.binary, runner.config.fable_binary, runner.config.timeout_seconds) == (
+        "/opt/claude-next", "/opt/claude-next", 600)
