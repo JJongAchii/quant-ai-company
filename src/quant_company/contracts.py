@@ -113,6 +113,17 @@ class ProviderAttachment(StrictModel):
 IMAGE_CONTRACTS = frozenset({"video_visual_review_v1", "video_performance_v1", "video_weekly_v1", "video_answer_v1"})
 
 
+# Insight Invest's research mailboxes (market_desk.research_fallback) send whole publications. Every other request keeps
+# the company prompt limit.
+PROMPT_MAX_CHARS = 90_000
+RESEARCH_PROMPT_MAX_CHARS = 9_000_000
+RESEARCH_REQUEST_PREFIXES = ("lib-sub-", "inst-sub-")
+
+
+def is_research_request(request_id: str) -> bool:
+    return request_id.startswith(RESEARCH_REQUEST_PREFIXES)
+
+
 class ProviderRequest(StrictModel):
     request_id: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,80}$")
     model: str = Field(min_length=1, max_length=80)
@@ -120,7 +131,7 @@ class ProviderRequest(StrictModel):
     reasoning_effort: ReasoningEffort | None = None
     # Service-owned absolute deadline; absent on legacy and non-Analyst requests.
     brief_deadline_unix: int | None = Field(default=None, gt=0, strict=True)
-    prompt: str = Field(min_length=1, max_length=90000)
+    prompt: str = Field(min_length=1, max_length=RESEARCH_PROMPT_MAX_CHARS)
     web_search: bool = False
     # Service-owned continuation, resolved against durable runtime receipts.
     session: ProviderSession | None = None
@@ -135,6 +146,13 @@ class ProviderRequest(StrictModel):
                              "brief_plan_v1", "brief_inventory_v1", "brief_inventory_v2", "brief_compose_v1",
                              "brief_write_v1", "brief_review_v1", "brief_review_v2", "brief_conditions_v1",
                              "brief_facts_v1", "brief_editorial_v1", "brief_editorial_v2", "brief_source_notes_v1"] = "agent_decision"
+
+    @model_validator(mode="after")
+    def bounded_prompt(self):
+        # Its own validator: ClaudeRequest replaces scoped_output and returns early for its own contracts.
+        if len(self.prompt) > PROMPT_MAX_CHARS and not is_research_request(self.request_id):
+            raise ValueError("Only research mailbox requests may exceed the prompt limit")
+        return self
 
     @model_validator(mode="after")
     def scoped_output(self):

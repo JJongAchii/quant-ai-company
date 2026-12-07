@@ -12,7 +12,7 @@ import httpx
 from pydantic import ValidationError
 
 from ..company import PolicyError
-from ..contracts import ProviderAttachment, ProviderFault, ProviderRequest
+from ..contracts import PROMPT_MAX_CHARS, ProviderAttachment, ProviderFault, ProviderRequest
 from ..providers.claude_runner import CLAUDE_ONLY, ClaudeRequest
 from ..providers.client import RuntimeClient
 from . import shorts_review
@@ -110,8 +110,8 @@ SHORTS_CREDIT_RESERVE = 80
 REVIEW_PHASES = frozenset({'review', 'visual'})
 # How often a running step renews its claim (holding; store.LEASE).
 RENEW_SECONDS = 60
-# ProviderRequest's prompt limit: a previous script version that would not fit is left out of the revision request.
-PROMPT_LIMIT = next(m.max_length for m in ProviderRequest.model_fields['prompt'].metadata if hasattr(m, 'max_length'))
+# The company prompt limit: a previous script version that would not fit is left out of the revision request.
+PROMPT_LIMIT = PROMPT_MAX_CHARS
 
 
 @contextlib.asynccontextmanager

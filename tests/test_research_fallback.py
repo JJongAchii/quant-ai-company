@@ -35,11 +35,11 @@ class Storage:
         self.objects[kwargs["Key"]] = kwargs["Body"]
 
 
-def put_request(storage, mailbox, stage):
+def put_request(storage, mailbox, stage, **changes):
     fields = {
         "version": 1, "document": "a" * 64, "analysis_key": "b" * 64 + ":v4", "stage": stage,
         "instructions": "Check the claims.", "input": '{"claims": []}', "schema": {"type": "object"},
-    }
+    } | changes
     key = hashlib.sha256(json.dumps(fields, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     storage.objects[mailbox.request_key] = json.dumps({**fields, "id": key}).encode()
     return key
@@ -48,10 +48,12 @@ def put_request(storage, mailbox, stage):
 class Provider:
     def __init__(self):
         self.ids = []
+        self.prompts = []
         self.fault = None
 
     async def run(self, request):
         self.ids.append(request.request_id)
+        self.prompts.append(request.prompt)
         if self.fault:
             raise self.fault
         return ProviderResponse(request_id=request.request_id, usage={"billing_mode": "subscription"},
@@ -87,3 +89,14 @@ async def test_worker_rejects_mismatched_request_digest():
     with pytest.raises(ValueError, match="Invalid research fallback request"):
         await worker.tick()
     assert not provider.ids
+
+
+@pytest.mark.asyncio
+async def test_the_mailbox_carries_whole_document_jobs():
+    storage, provider = Storage(), Provider()
+    document = '{"text": "' + "x" * 999_988 + '"}'
+    assert len(document) == 1_000_000
+    key = put_request(storage, INSTITUTION_MAILBOX, "extract", input=document)
+    worker = ResearchFallback(SimpleNamespace(), provider, INSTITUTION_MAILBOX, storage=storage)
+    assert await worker.tick() == {"state": "complete"}
+    assert provider.ids == ["inst-sub-" + key] and document in provider.prompts[0]

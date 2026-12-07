@@ -10,7 +10,8 @@ from ..contracts import ProviderFault, ProviderRequest
 from ..providers.codex_runner import strict_json
 from .runner import BoardStorage
 
-MAX_BYTES = 512_000
+# Whole publications (contracts.RESEARCH_PROMPT_MAX_CHARS); the runtime takes up to 16 MiB per request.
+MAX_BYTES = 8 * 1024 * 1024
 MODEL = "gpt-6.1-sol"
 RETRYABLE = {"busy", "pending", "quota", "unavailable", "auth"}
 
