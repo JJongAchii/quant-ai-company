@@ -48,8 +48,8 @@ WEEKDAYS = '월화수목금토일'
 # The channel's name and mark in the fixed top bar, the opening and the closing. From 2026-11-04 the briefings had
 # their own channel, '그래서, 오늘장'; the owner brought them back to 뭐든story on 2026-11-10, with its logo.
 CHANNEL = {'name': '뭐든story', 'logo': 'logo_mark.png'}
-# Caption box height above which a cue took three lines: two 34px lines at line-height 1.35, plus slack.
-CAPTION_TWO_LINES = 2 * 34 * 1.35 + 20
+# Caption box height above which a cue took three lines: two 40px lines at line-height 1.35, plus slack.
+CAPTION_TWO_LINES = 2 * 40 * 1.35 + 20
 # Edition label in the fixed top bar (spec §14): the source edition decides it, never the model.
 EDITIONS = {'am': '아침 시장 브리핑', 'close': '마감 브리핑'}
 
@@ -57,7 +57,7 @@ EDITIONS = {'am': '아침 시장 브리핑', 'close': '마감 브리핑'}
 # also wrote is dropped so the screen shows exactly one arrow (2026-10-12 morning: "▲ ▲0.59%" on 18 values).
 ARROWED = {'cold_open': ('stats', 'value', 'big_dir'), 'market_board': ('tiles', 'change', 'dir'),
            'headline': ('stats', 'change', 'dir'), 'compare': ('tiles', 'value', 'dir'), 'counter': ('blocks', 'value', 'dir'),
-           'photo': ('rows', 'big', 'dir')}
+           'photo': ('rows', 'big', 'dir'), 'statement': ('facts', 'value', 'dir')}
 SIGNS = {'up': '▲', 'dn': '▼'}
 LEAD_SIGN, TRAIL_SIGN = re.compile(r'^\s*([▲▼])\s*'), re.compile(r'\s*([▲▼])\s*$')
 
@@ -326,11 +326,17 @@ def brand_scene(name, audio, duration, start, chapter):
     return scene, captions(words, start + line['lead'], start + length)
 
 
+def statement_text(data):
+    """A statement card's sentence as plain words ('' for any other card)."""
+    return ' '.join(str(word[0]) for line in data.get('lines') or [] for word in line if isinstance(word, list) and word)
+
+
 def scene_timings(scenes):
     """Rendered start/end of every card, kept in the manifest (and so in video_jobs.artifacts after the files are
     pruned): the performance analysis maps the audience retention curve onto these scenes."""
     return [{'id': s['id'], 'type': s['type'],
-             'heading': str(s['data'].get('title') or s['data'].get('question') or s['type'])[:80],
+             'heading': str(s['data'].get('title') or s['data'].get('question') or statement_text(s['data'])
+                            or s['type'])[:80],
              't0': s['t0'], 't1': s['t1']} for s in scenes]
 
 
@@ -362,8 +368,10 @@ class MotionRenderer:
                 shutil.copy2(Path(self.settings.video_asset_dir) / asset['file'], page / 'img' / name)
                 holder['file'] = 'img/' + name
                 # Real photos keep their credit chip; generated pictures and illustrations carry none (spec §14; owner,
-                # 2026-10-13: no 'AI 생성 이미지' text on screen).
+                # 2026-10-13: no 'AI 생성 이미지' text on screen). Only a real photo is drawn large; a card whose picture is
+                # anything else shows its number on yellow (template v6, owner 2026-12-07).
                 holder['credit'] = f"자료사진 · {credit_author(asset['author'])} · {asset['license']}" if asset['kind'] == '자료사진' else ''
+                holder['photo'] = asset['kind'] == '자료사진'
                 used[name] = asset
             data['id'] = scene.id
             self.sign_conflicts += single_arrows(scene.type, data)

@@ -196,8 +196,8 @@ def test_captions_break_into_balanced_lines(tmp_path):
     found = measure(tmp_path, plan, {}, captions=[(0.5, 7.5, CAPTION)])
     widths = sorted(found['caption']['lines'])
     assert len(widths) == 2 and widths[0] >= 0.6 * widths[1], widths
-    # The dark caption box hugs its balanced lines (28px padding each side) instead of staying 1500px wide.
-    assert found['caption']['box'] <= widths[1] + 56 + 8, found['caption']
+    # The caption box hugs its balanced lines instead of staying 1400px wide.
+    assert found['caption']['box'] <= widths[1] + 8, found['caption']
 
 
 def test_only_chapters_the_episode_uses_get_a_pill():
@@ -490,7 +490,7 @@ def test_summary_stats_line_up_across_cards_when_one_title_takes_two_lines(tmp_p
     assert len({round(c['h']) for c in found['card']}) == 1, [c['h'] for c in found['card']]
 
 
-@pytest.mark.parametrize('direction,colour', [('up', '#FF5C66'), ('dn', '#5E9BFF'), (None, '#FFD43B')])
+@pytest.mark.parametrize('direction,colour', [('up', '#D62839'), ('dn', '#1652CC'), (None, '#0E141B')])
 def test_the_compare_arrow_takes_the_colour_of_its_direction(tmp_path, direction, colour):
     data = {**KOFIX, 'arrow_dir': direction} if direction else KOFIX
     found = measure(tmp_path, plan_with(scene('kofix', '함께 볼 이슈', 'compare', data)), {}, probe=ARROW)['kofix']
@@ -596,3 +596,65 @@ def test_the_thumbnail_keeps_the_line_break_the_script_wrote(tmp_path):
     first, thrown, second = box['probe']
     assert first == thrown < second, box['probe']
     assert box['lines'] == 2 and box['q']['b'] <= box['n']['t'] and found == [], box
+
+
+# Template v6 (owner, 2026-12-07): one sentence carries a statement scene; a real photo is drawn large and a picture that
+# is not a photo turns the card into the yellow number screen.
+STATEMENT = {'chips': ['AI 자금조달', '고객 돈줄'], 'source': 'CNBC · 연합뉴스',
+             'lines': [[['오픈AI', False], ['조달', False], ['목표', False]], [['최대', False], ['200억달러로', True], ['축소', False]]],
+             'facts': [{'label': '오픈AI 연환산 매출', 'value': '약 500억달러', 'sub': '9월 말과 거의 같음'},
+                       {'label': '오라클 5년물 CDS', 'value': '384bp', 'dir': 'up', 'sub': '사상 최고'}],
+             'call': {'chip': '브리핑 해석', 'text': '고객 조달 여력이 줄면 데이터센터 지출에 부담일 수 있지만, 실제 주문 취소를 입증하지는 않습니다'}}
+NV_HEAD = {'chips': ['엔비디아 수사', '수일~수주'], 'title': '“범죄 정보 없다” 그래도 수사는 계속', 'source': 'CNBC',
+           'panel_title': '주말 발언과 남은 숙제', 'image': {'asset': 'fixture-photo'},
+           'stats': [{'label': '젠슨 황·직원 범죄 정보', 'value': '없음', 'sub': '법무장관 · 일요일 현재'},
+                     {'label': '중국 우회 반입 수사', 'value': '계속', 'sub': '범죄 확인 시 기소 방침'},
+                     {'label': '분기보고서 10-Q', 'value': '미제출', 'sub': '내부통제 중대한 취약점 인정'}]}
+PICTURES = """() => {const scn=[...document.querySelectorAll('.scene')].find(s=>s.style.display==='block');
+  return {photo: scn.querySelectorAll('.photo img').length, yellow: scn.querySelectorAll('.ybox').length,
+          marks: [...scn.querySelectorAll('.mk')].map(e=>e.textContent)};}"""
+
+
+def fixture_library(tmp_path):
+    (tmp_path / 'p.png').write_bytes(PIXEL)
+    (tmp_path / 'i.png').write_bytes(PIXEL)
+    return {'fixture-photo': {'file': 'p.png', 'kind': '자료사진', 'author': 'The White House', 'license': 'Public domain'},
+            'fixture-illustration': {'file': 'i.png', 'kind': '일러스트'}}
+
+
+def test_a_statement_sets_its_sentence_large_with_its_figures_and_call_inside_the_stage(tmp_path):
+    found = measure(tmp_path, plan_with(scene('chain', '핵심 이슈', 'statement', STATEMENT)), {}, probe=PICTURES)['chain']
+    assert not [x for x in found['qa'] if x[0] in BROKEN], found['qa']
+    assert found['probe']['marks'] == ['200억달러로'] and found['probe']['photo'] == 0
+
+
+def test_a_real_photo_is_drawn_large_and_any_other_picture_becomes_the_yellow_number_screen(tmp_path):
+    library = fixture_library(tmp_path)
+    illustrated = {**NV_HEAD, 'image': {'asset': 'fixture-illustration'}}
+    hook = {'kicker': '주말에 나온 한마디', 'image': {'asset': 'fixture-photo'},
+            'question': [[['젠슨', False], ['황', False], ['범죄', False], ['정보는', False], ['없다', True]],
+                         [['엔비디아', False], ['악재', False], ['풀렸나?', True]]],
+            'stats': [{'label': '코스피', 'value': '5.01%', 'big_dir': 'dn', 'sub': '12/04 정규장 종가 기준'},
+                      {'label': '엔비디아', 'value': '7.81%', 'big_dir': 'dn', 'sub': '4일 미국 정규장 종가 기준'},
+                      {'label': '오라클 5년물 CDS', 'value': '384bp', 'sub': '지난주 말 · 사상 최고'}]}
+    plan = plan_with(scene('photo-hook', '핵심 이슈', 'cold_open', hook), scene('photo-head', '핵심 이슈', 'headline', NV_HEAD),
+                     scene('drawn-head', '핵심 이슈', 'headline', illustrated))
+    found = measure(tmp_path, plan, {'credit': '.pcredit'}, probe=PICTURES, library=library)
+    for name in ('photo-hook', 'photo-head', 'drawn-head'):
+        assert not [x for x in found[name]['qa'] if x[0] in BROKEN], (name, found[name]['qa'])
+    assert found['photo-hook']['probe']['photo'] == 1 and found['photo-head']['probe'] == {'photo': 1, 'yellow': 0, 'marks': []}
+    assert [c['text'].replace('\xa0', ' ') for c in found['photo-head']['credit']] == ['자료사진 · The White House · Public domain']
+    assert all(inside(c, found['photo-head']['stage']) for c in found['photo-head']['credit'])
+    assert found['drawn-head']['probe'] == {'photo': 0, 'yellow': 1, 'marks': []}
+
+
+def test_a_statement_needs_its_lines_counts_as_an_issue_scene_and_names_its_scene_by_its_sentence():
+    from quant_company.video.episode import FACT_SCENES, SOURCE_CARDS, EpisodeScene
+    from quant_company.video.motion import scene_timings
+
+    with pytest.raises(ValueError, match='statement card lacks'):
+        EpisodeScene.model_validate(scene('chain', '핵심 이슈', 'statement', {'facts': []}))
+    ok = EpisodeScene.model_validate(scene('chain', '핵심 이슈', 'statement', STATEMENT))
+    assert ok.type in FACT_SCENES and ok.type in SOURCE_CARDS
+    [timed] = scene_timings([{'id': 'chain', 'type': 'statement', 'data': STATEMENT, 't0': 0, 't1': 5}])
+    assert timed['heading'] == '오픈AI 조달 목표 최대 200억달러로 축소'

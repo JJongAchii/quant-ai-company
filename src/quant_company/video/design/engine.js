@@ -5,17 +5,16 @@ const prog=(lt,s,d)=>clamp((lt-s)/d);
 const NS='http://www.w3.org/2000/svg';
 const el=(tag,attrs={},html='')=>{const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(html)e.innerHTML=html;return e;};
 
-/* ---------- motion language (spec §5, template v5): one main movement per scene, then the frame holds still.
-   Lines rise out of their own baseline (14 frames), panels stand up from a slight backward tilt (18 frames), lines and
-   bars draw (36 / 18 frames), the camera moves sideways between scenes (22 frames) and the set behind it moves slower
-   (weave 0.10x, floor 0.25x), which gives the depth. No count-ups, zooms, pops or particles. Start times sit on a
-   6-frame grid. ---------- */
+/* ---------- motion language (spec §5, template v6 of 2026-12-07): one main movement per scene, then the frame holds
+   still. Lines rise out of their own baseline (14 frames), cards and pictures rise 36px as they fade in (18 frames),
+   lines and bars draw (36 / 18 frames), the camera moves sideways between scenes (22 frames) and a photo eases 4%
+   closer over its scene. No tilt, count-ups, pops or particles. Start times sit on a 6-frame grid. ---------- */
 const FPS=30;
 function bez(x1,y1,x2,y2){const cx=3*x1,bx=3*(x2-x1)-cx,ax=1-cx-bx,cy=3*y1,by=3*(y2-y1)-cy,ay=1-cy-by;
  const X=t=>((ax*t+bx)*t+cx)*t,Y=t=>((ay*t+by)*t+cy)*t,dX=t=>(3*ax*t+2*bx)*t+cx;
  return x=>{if(x<=0)return 0;if(x>=1)return 1;let t=x;for(let i=0;i<8;i++){const d=dX(t);if(Math.abs(d)<1e-6)break;t-=(X(t)-x)/d;}return Y(clamp(t));};}
 const REV=bez(0.16,1,0.3,1), CAM=bez(0.65,0,0.35,1), DRAW=bez(0.33,0,0.25,1);
-const REVEAL=14/FPS, PANEL=18/FPS, MOVE=22/FPS, BAR=18/FPS, TAB=12/FPS, HL=12/FPS, TICKER=70;
+const REVEAL=14/FPS, PANEL=18/FPS, MOVE=22/FPS, BAR=18/FPS, TAB=12/FPS, HL=12/FPS, ZOOM=0.04;
 // The camera leaves a scene 0.1 s before its end; the next scene's own motion waits until the camera has landed.
 const LEAVE=0.1, SETTLE=MOVE-LEAVE-0.2;
 const grid=s=>Math.round(s*FPS/6)*6/FPS;
@@ -44,22 +43,21 @@ function fitText(){
   for(const box of $$('[data-fitbox]',scn)){const inner=box.firstElementChild;let z=1;
    while(inner&&box.scrollHeight>box.clientHeight+1&&z>0.62){z-=0.04;inner.style.zoom=z.toFixed(2);}}
   scn.style.display=shown;}
- fillTicker();
+ measureTabs();
 }
 
-/* ---------- boot: fixed frame + scenes from EP ---------- */
-let TK='';
-function tickerItem(it){const up=it.dir==='up';
- return `<span class="it">${it.name}${it.value?`<span class="v tnum">${it.value}</span>`:''}<span class="c ${up?'upn':'dnn'} tnum">${up?'▲':'▼'}${it.change}</span>${it.note?`<span style="margin-left:10px">${it.note}</span>`:''}</span><i class="dot"></i>`;}
+/* ---------- boot: fixed frame + scenes from EP. The plan's ticker stays in the plan and is no longer drawn: a crawl
+   under the captions was the busiest thing on screen (owner, 2026-12-07). ---------- */
+// What the yellow tab says for each chapter.
+const TAB_NAMES={'':'오늘의 질문','요약':'세 가지 요약','시장':'시장 한눈에','핵심 이슈':'핵심 이슈','함께 볼 이슈':'함께 볼 이슈','일정':'일정과 확인할 신호'};
+const tabName=c=>TAB_NAMES[c]??c;
 function boot(){
  // Load every weight now so document.fonts.ready (awaited before the first seek) covers text in hidden scenes too.
  for(const w of [500,600,700,800]) document.fonts.load(`${w} 40px Pretendard`);
  for(const w of [600,700,800]) document.fonts.load(`${w} 40px BarlowC`);
  $('#brand').textContent=EP.brand_name||'뭐든story'; if(EP.logo) $('#logo').src=EP.logo;
  $('#bl').textContent=EP.brand_label||''; $('#dd').textContent=EP.date_label||''; $('#ds').textContent=EP.sample_mark||'';
- CH=EP.chapter_names; $('#chapters').innerHTML=CH.map(c=>`<span class="tab">${c}</span>`).join('')+'<i id="ul"></i>';
- $('#tlab').textContent=EP.ticker.label;
- TK=EP.ticker.items.map(tickerItem).join(''); $('#track').innerHTML=TK;
+ CH=EP.chapter_names;
  const stage=$('#stage');
  for(const sc of EP.scenes){const d=document.createElement('div');d.className=sc.brand?'scene full':'scene';d.dataset.t0=sc.t0;d.dataset.t1=sc.t1;d.dataset.ch=sc.chapter;d.dataset.id=sc.id;d.dataset.type=sc.type;
   d.innerHTML=CARDS[sc.type](sc.data,sc);stage.appendChild(d);}
@@ -75,20 +73,18 @@ function tidyText(root){
  for(const t of nodes) t.textContent=t.textContent.replace(/[ \u00a0]+·[ \u00a0]+/g,'\u00a0· ').replace(/(\S)·/g,'$1\u2060·');
 }
 
-// The ticker repeats its items until one loop plus the screen width is covered, so it never shows a gap.
-let tkW=0;
-function fillTicker(){const tr=$('#track');tr.innerHTML=TK;const one=Math.max(1,tr.scrollWidth);
- const n=Math.ceil((1920+one)/one)+1;tr.innerHTML=TK.repeat(n);tkW=one;}
+// The tab's width for each chapter name, measured once the fonts are in.
+const TABW={};
+function measureTabs(){const s=$('#tab0');for(const c of ['',...CH]){s.textContent=tabName(c);TABW[c]=s.offsetWidth;}s.textContent='';}
 
 // A line of text rises out of its own baseline: it starts one line-height low, clipped at its final bottom edge, so
-// the top of the letters shows first. Panels and pictures (taller than 160px) stand up instead: they start tilted 9°
-// back and 46px low, hinged at their bottom edge, and fade in as they rise (owner, 2026-11-04: 'more three-dimensional').
+// the top of the letters shows first. Cards and pictures (taller than 160px) rise 36px as they fade in, flat: the
+// v5 backward tilt read as an effect (owner, 2026-12-07).
 const big=e=>(e.__h??(e.__h=e.offsetHeight))>160;
 function revealHTML(e,k){
- if(k>=1){if(e.__r){e.style.clipPath='';e.style.transform='';e.style.transformOrigin='';e.style.opacity='';e.__r=0;}return;}
+ if(k>=1){if(e.__r){e.style.clipPath='';e.style.transform='';e.style.opacity='';e.__r=0;}return;}
  e.__r=1;
- if(big(e)){const q=1-k;e.style.opacity=k.toFixed(3);e.style.transformOrigin='50% 100%';
-  e.style.transform=`perspective(1600px) translateY(${(46*q).toFixed(1)}px) rotateX(${(9*q).toFixed(2)}deg)`;return;}
+ if(big(e)){e.style.opacity=k.toFixed(3);e.style.transform=`translateY(${(36*(1-k)).toFixed(1)}px)`;return;}
  const p=((1-k)*100).toFixed(2);
  e.style.opacity=k>0?1:0; e.style.transform=`translateY(${p}%)`; e.style.clipPath=`inset(-12px -80px ${p}% -80px)`;
 }
@@ -104,20 +100,24 @@ function animate(scn,lt){
  for(const e of $$('[data-draw]',scn)){const [s0,d=1.2]=e.dataset.draw.split(',').map(Number);const L=e.__L||(e.__L=e.getTotalLength()+1);const p=DRAW(prog(lt,grid(s0),d));e.style.strokeDasharray=`${L} ${L}`;e.style.strokeDashoffset=L*(1-p);e.style.opacity=p>0?1:0;}
  for(const e of $$('[data-follow]',scn)){const [sel,s,d]=e.dataset.follow.split(',');const path=$(sel,scn);const L=path.__L||(path.__L=path.getTotalLength());const p=DRAW(prog(lt,grid(+s),+d));const q=path.getPointAtLength(Math.min(L-1,L*p));e.setAttribute('transform',`translate(${q.x},${q.y})`);e.style.opacity=p>0?1:0;}
  for(const e of $$('[data-hl]',scn)){const k=DRAW(prog(lt,grid(+e.dataset.hl),HL));e.style.backgroundSize=`${(k*100).toFixed(1)}% 22%`;}
+ // A photo eases closer across its whole scene, 4% at most.
+ const len=Math.max(1,(+scn.dataset.t1)-(+scn.dataset.t0));
+ for(const e of $$('[data-kb]',scn)) e.style.transform=`scale(${(1+ZOOM*clamp(lt/len)).toFixed(4)})`;
 }
 
 function tabs(t,curCh){
- const tabsEl=$$('.tab'), ul=$('#ul'); if(!ul) return;
- // The chapter shown TAB seconds ago: the underline slides from it to the current chapter.
+ const tab=$('#tab'), a=$('#tab0'), b=$('#tab1'); if(!tab) return;
+ // The chapter shown TAB seconds ago: its name rises out of the tab while the new one rises in, and the tab follows
+ // the new name's width.
  const at=x=>{let c='';for(const scn of $$('.scene')){if(x>=+scn.dataset.t0&&x<+scn.dataset.t1){c=scn.dataset.ch;break;}}return c;};
  let from=curCh,k=1;
  for(let f=1;f<=12;f++){const c=at(t-f/FPS);if(c!==curCh){from=c;k=REV((f-1)/12);break;}}
- const rect=c=>{const i=CH.indexOf(c);if(i<0)return null;const e=tabsEl[i];return [e.offsetLeft,e.offsetWidth];};
- const a=rect(from),b=rect(curCh);
- tabsEl.forEach((e,i)=>e.classList.toggle('on',CH[i]===curCh));
- if(!b){ul.style.width='0px';return;}
- const [x0,w0]=a||[b[0],0];
- ul.style.left=(x0+(b[0]-x0)*k)+'px'; ul.style.width=(w0+(b[1]-w0)*k)+'px';
+ if(b.dataset.c!==curCh){b.textContent=tabName(curCh);b.dataset.c=curCh;}
+ if(a.dataset.c!==from){a.textContent=tabName(from);a.dataset.c=from;}
+ const w0=TABW[from]??0, w1=TABW[curCh]??0;
+ tab.style.width=(96+44+w0+(w1-w0)*k).toFixed(1)+'px';
+ a.style.transform=`translateY(${(-k*100).toFixed(1)}%)`; a.style.opacity=from===curCh?0:1;
+ b.style.transform=k<1?`translateY(${((1-k)*100).toFixed(1)}%)`:'';
 }
 
 // Balanced caption lines are shorter than the box; the box shrinks to its widest line.
@@ -143,10 +143,6 @@ function seek(t){
   if(SEEK[scn.dataset.type]) SEEK[scn.dataset.type](scn,lt);
   animate(scn,lt);
  });
- // The set behind the stage follows the camera at a fraction of its travel: far things move less.
- let cam=0; scenes.forEach((scn,i)=>{if(i>0) cam+=CAM(prog(t,+scn.dataset.t0-LEAVE,MOVE));});
- document.body.style.setProperty('--wx',(-cam*1920*0.10).toFixed(1)+'px');
- const floor=$('#bg .floor'); if(floor) floor.style.backgroundPosition=`0 0, ${(-cam*1920*0.25).toFixed(1)}px 0`;
  if(!cur) cur=scenes[t<0?0:last];
  top=clamp(top); $('#top').style.opacity=top.toFixed(3); document.body.classList.toggle('full',top===0);
  tabs(t,cur?cur.dataset.ch:'');
@@ -155,7 +151,5 @@ function seek(t){
  if(c){if(cb.dataset.k!==String(c[0])){cb.style.transform='';cb.innerHTML=c[2];cb.dataset.k=String(c[0]);hug(cb);}const k=REV(prog(t,c[0],REVEAL));
   cb.style.opacity=1;cb.style.transform=k<1?`translateY(${((1-k)*100).toFixed(1)}%)`:'';}
  else {cb.style.opacity=0;cb.style.transform='';}
- // ticker: constant speed, independent of the scenes
- if(tkW) $('#track').style.transform=`translateX(${(300-((t*TICKER)%tkW)).toFixed(1)}px)`;
 }
 window.seek=seek;

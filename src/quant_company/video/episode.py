@@ -16,7 +16,7 @@ from .photos import query as photo_query
 from .upload import INSTRUCTION, TOOL_WORDING, UploadCopy
 
 CARD_TYPES = ('cold_open', 'summary3', 'market_board', 'headline', 'flow', 'compare', 'bars', 'map', 'calendar',
-              'photo', 'counter', 'signals')
+              'photo', 'counter', 'signals', 'statement')
 ICONS = frozenset({'chartUp', 'chip', 'memory', 'calendar', 'cal8', 'ship', 'doc', 'bank', 'drop', 'bolt', 'basket',
                    'clock', 'percent', 'shield', 'gauge', 'balance', 'check', 'globe'})
 MAPS = frozenset({'hormuz'})
@@ -28,7 +28,7 @@ REQUIRED = {
     'compare': ('title', 'tiles', 'chart_title', 'bars', 'arrow_text', 'extra'), 'bars': ('title', 'unit_note', 'rows'),
     'map': ('title', 'region', 'panel_title', 'bars', 'delta', 'alt', 'cost_head', 'cost'),
     'calendar': ('title', 'rows'), 'photo': ('title', 'image', 'rows'),
-    'counter': ('title', 'icon', 'topic', 'blocks'), 'signals': ('title', 'rows'),
+    'counter': ('title', 'icon', 'topic', 'blocks'), 'signals': ('title', 'rows'), 'statement': ('lines',),
 }
 # Geometry and enumerations, never shown as source numbers.
 SKIP_KEYS = frozenset({'file', 'credit', 'asset', 'icon', 'x', 'y', 'w', 'n', 'gold', 'cost_at', 'gap', 'dir', 'big_dir',
@@ -315,7 +315,7 @@ def frame(source):
 
 REPORT_LABEL = '보도에 따르면'  # never spoken or shown: sources live on the card (owner, 2026-10-19)
 # Cards with a source slot (CARD_GUIDE). Overview cards (cold_open, summary3, market_board, signals, calendar) carry none.
-SOURCE_CARDS = frozenset({'headline', 'flow', 'compare', 'bars', 'map', 'photo', 'counter'})
+SOURCE_CARDS = frozenset({'headline', 'flow', 'compare', 'bars', 'map', 'photo', 'counter', 'statement'})
 CLOSE_LABEL = '정규장 종가 기준'
 FLOW_LABEL = '장 마감 기준'
 SCENES_MIN, SCENES_MAX = 9, 16
@@ -360,7 +360,7 @@ def check_title(plan, claims):
         raise ValueError('Buy/sell instruction wording')
 
 
-FACT_SCENES = frozenset({'headline', 'photo', 'flow', 'counter', 'compare', 'bars', 'map'})
+FACT_SCENES = frozenset({'headline', 'photo', 'flow', 'counter', 'compare', 'bars', 'map', 'statement'})
 
 
 def check_structure(plan, kind='full'):
@@ -538,10 +538,13 @@ def tidy_tags(plan):
 
 
 CARD_GUIDE = """Card catalog (use only these types; fields in parentheses):
-cold_open(kicker, question=[[[word,isGold],...] per line], stats=[{label,value,sub,big_dir?,sub_dir?}] x3) — first 8-10 s, the day's tension.
+cold_open(kicker, question=[[[word,isGold],...] per line], stats=[{label,value,sub,big_dir?,sub_dir?}] x3, image?={asset}) — first 8-10 s,
+the day's tension; with image (the day's main story photo) the question stands beside the photo.
 summary3(title, cards=[{n,items=[[icon,size('sm'|'md'|'lg'),color('gold'|'sky'|'red'|'green'|'purple'|'cream'),caption,badge('up'|'dn'|''),symbol]] x2,title,stats=[[label,value,dir]] x2}] x3).
 market_board(title, tag, tiles=[{name,value,dir,change,sub,badge}] 4-8).
-headline(chips=[issue label, horizon], title, image={asset}, panel_title, source, stats=[{label,value,dir,change,sub}] 2-3).
+headline(chips=[issue label, horizon], title, image={asset}, panel_title, source, stats=[{label,value,dir,change,sub}] 1-3) — where an
+issue starts: its photo fills most of the frame and a card carries the title and the first stat large, so put the
+scene's key number first.
 flow(chips, title, nodes=[{chips,source?,icon,head,big?|text?|rows?,dir?,sub?,badge?}] x3, foot?={chip,text}).
 compare(chips, title, tiles=[{label,source?,value,dir?,sub}] 2-3, chart_title, chart_source, bars=[{n,label,name}] x2, arrow_text,
 arrow_dir?('up'|'dn' when the arrow shows one measure rising or falling; omit it for other comparisons), extra=[[label,value]] x2).
@@ -549,7 +552,12 @@ bars(chips?, title, unit_note, source?, rows=[{name,n,label,tag?}] 2-8, image?={
 map(chips, title, region='hormuz', panel_title, bars=[{name,w(0-100: the bar's share of its track),label,gold?}], delta, delta_dir?('up'|'dn' when the delta states a rise or a fall), delta_source, alt, cost_head, cost) —
 delta is one short line (e.g. 'WTI ▲40센트'), alt one short caption, cost one sentence.
 calendar(title, rows=[[date,weekday,badge,icon,event,time chip]]) or mode='day' (date,dow,badge,rows=[[icon,title,sub]],side_title,side=[{label,source?,value,dir?,sub}]).
-photo(chips, title, image={asset}, rows=[{chip,kind?('counter'|'signal'|'interp'),big?,dir?('up'|'dn' for a big number that rose or fell),text?,sub,source?}] 3).
+photo(chips, title, image={asset}, rows=[{chip,kind?('counter'|'signal'|'interp'),big?,dir?('up'|'dn' for a big number that rose or fell),text?,sub,source?}] 3)
+— the rows stand beside the photo.
+statement(chips?, lines=[[[word,isGold],...] per line] 1-3, facts?=[{label,value,dir?,sub?}] 0-3, call?={chip,text}, source?) —
+one sentence carries the scene, set very large (at most about 12 characters a line; isGold words get the yellow
+highlighter), its figures under a heavy rule and the brief's call on black. Use it where a scene's point is one
+claim (a conclusion, a contrast, a turning point) rather than a table of numbers.
 counter(chips, title, icon, topic, kicker?, source?, blocks=[{label,value,sub?,dir?,gold?}] 2-3, rows=[{icon,text,source?}] 0-2) — kicker heads
 the panel (default '다르게 볼 점': the brief's counter-view); name what the panel shows otherwise (e.g. '보도 해석', '근거').
 The template places the blocks side by side; keep each value short (a number with its unit).
@@ -560,6 +568,9 @@ core issue 1 (headline/photo: what happened → flow/compare/bars/map: why it ma
 interpretation, what would prove it wrong → signals: what to watch) → core issue 2 → other issues → calendar → closing signals.
 market_board (index levels, investor flows) is optional: use it only when the market move itself is news (a large index
 move, a record, flows that explain an issue), placed where it serves the story, never as a routine opening.
+One idea per screen and few words on it: statement for a single claim, compare or bars when values are compared (drawn
+to scale), headline or photo with the issue's real photo where an issue starts. A card picture that is not a real
+photo is not drawn: the card shows its first number on yellow instead.
 9-13 scenes (at most 14), about 4-5 minutes in total; one narration take per scene, under 220 characters each.
 Signs on screen use ▲/▼ with unsigned numbers; narration reads signs as words. Never compute differences, ratios or conversions.
 Where a field has a direction (dir/big_dir: market_board change, headline change, compare value, cold_open value, flow
@@ -651,10 +662,12 @@ label, brief, fallback: a listed asset ID with a related tag}] and use the ids i
 For a named person, company, institution, place or object in today's story, write brief as
 'PHOTO: <English Wikimedia Commons search words naming the subject, e.g. Donald Trump official portrait, SK hynix
 Icheon, Federal Reserve Eccles Building, crude oil tanker> || SCENE: <one English sentence of a generic realistic
-scene to generate if no photo fits>'. The service finds a free-licensed real photo of it (credited on screen and in
-the description) and has it checked; otherwise it generates the SCENE (never a real person, a logo, text or a specific
-company's building) or uses the fallback. Without a nameable subject, brief is just the scene sentence. Ask for at
-least one PHOTO: the day's main subject, shown in its issue card and used as thumbnail_image; reuse each id where it fits."""
+scene the picture should show>'. The service finds a free-licensed real photo of it (credited on screen and in
+the description) and has it checked; no picture is ever generated (owner, 2026-12-07): without a suitable photo the
+card uses the fallback when it is a listed real photo (kind 자료사진), else it shows its number without a picture, so
+choose the fallback among listed 자료사진 with a related tag. Without a nameable subject, brief is just the scene
+sentence and only the fallback can show. Ask for at least one PHOTO: the day's main subject, shown in its issue card
+and used as thumbnail_image; reuse each id where it fits."""
 
 
 LESSON_RULE = ("channel_lessons are standing lessons the owner adopted from the performance of earlier episodes (title "

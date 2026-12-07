@@ -5,35 +5,45 @@
 @font-face{font-family:'Pretendard';font-weight:600;src:url(fonts/Pretendard-SemiBold.woff2) format('woff2');}
 @font-face{font-family:'Pretendard';font-weight:700;src:url(fonts/Pretendard-Bold.woff2) format('woff2');}
 @font-face{font-family:'Pretendard';font-weight:800;src:url(fonts/Pretendard-ExtraBold.woff2) format('woff2');}
-:root{--navy-900:#00112E;--navy:#011A43;--ink:rgba(0,17,46,.8);--gold:#FDC749;--cream:#FCF1DB;--muted:#C9D0E6;
- --up:#FF5C6C;--dn:#5EA0FF;--red:#E62117;--lift:0 3px 18px rgba(0,8,24,.65)}
+@font-face{font-family:'BarlowC';font-weight:700;src:url(fonts/BarlowCondensed-Bold.woff2) format('woff2');}
+@font-face{font-family:'BarlowC';font-weight:800;src:url(fonts/BarlowCondensed-ExtraBold.woff2) format('woff2');}
+/* Shorts v3, the photo look (owner, 2026-12-07: 'C처럼 실제 사진 크게'). A real photo fills the top of every issue and
+   the opener; white type on the dark under it, the yellow for labels and what matters, red and blue only for a rise or
+   a fall. A scene with no real photo of its own is yellow with black type, never a stand-in picture. No glass, glow or
+   floor grid. */
+:root{--ink:#0E141B;--y:#FCC547;--white:#FFFFFF;--soft:rgba(255,255,255,.78);--up:#FF5C66;--dn:#6FA8FF;--lift:0 2px 14px rgba(0,0,0,.55)}
 *{margin:0;padding:0;box-sizing:border-box}
 /* Vertical Shorts frame. YouTube draws its own controls over the top ~220px, the bottom ~380px and the right ~140px,
    so every line stays inside x 70-940, y 230-1500. */
-html,body{width:1080px;height:1920px;overflow:hidden;background:var(--navy-900);font-family:'Pretendard',sans-serif;color:var(--cream);-webkit-font-smoothing:antialiased;word-break:keep-all}
-em{font-style:normal;color:var(--gold)}
+html,body{width:1080px;height:1920px;overflow:hidden;background:var(--ink);font-family:'Pretendard',sans-serif;color:var(--white);-webkit-font-smoothing:antialiased;word-break:keep-all}
+em{font-style:normal;color:var(--y)}
+.nophoto em{color:var(--ink);font-weight:800}
 
-/* Backgrounds: one full-bleed picture per scene, slowly zoomed, darkened where the text sits. */
+/* Backgrounds: the photo across the top 960px (its middle 63% shows), easing closer over the scene; dark under it.
+   The list's background is the cover, blurred and dimmed. */
 #bgs{position:absolute;inset:0;overflow:hidden;z-index:0}
-.bg{position:absolute;inset:0;overflow:hidden;opacity:0}
-.bg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;will-change:transform}
-.bg.blur img{inset:-80px;width:calc(100% + 160px);height:calc(100% + 160px);filter:blur(12px) brightness(.95) saturate(1.2)}
-/* The picture shows in the top band; from the headline down it is darkened enough for white text even on a bright
-   photo (10/29: headlines over a white roof and a face). */
-.bg .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,17,46,.7) 0%,rgba(0,17,46,.1) 13%,rgba(0,17,46,.12) 22%,rgba(0,17,46,.62) 32%,rgba(0,17,46,.78) 42%,rgba(0,17,46,.88) 56%,rgba(0,17,46,.94) 74%,#00112E 100%)}
-.bg.blur .shade{background:linear-gradient(180deg,rgba(0,17,46,.6) 0%,rgba(0,17,46,.2) 14%,rgba(0,17,46,.4) 24%,rgba(0,17,46,.68) 34%,rgba(0,17,46,.82) 50%,rgba(0,17,46,.9) 70%,rgba(0,17,46,.94) 86%,#00112E 100%)}
-.bg.nophoto{background:radial-gradient(ellipse 90% 60% at 50% 38%,#0E3270 0%,#011A43 55%,#00112E 100%)}
-.bg.nophoto::after{content:'';position:absolute;inset:0;background-image:linear-gradient(rgba(252,241,219,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(252,241,219,.04) 1px,transparent 1px);background-size:72px 72px}
+.bg{position:absolute;inset:0;overflow:hidden;opacity:0;background:var(--ink)}
+.bg img{position:absolute;left:50%;top:0;height:960px;width:auto;max-width:none;transform:translateX(-50%);transform-origin:50% 40%;will-change:transform}
+.bg .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(14,20,27,.66) 0%,rgba(14,20,27,0) 20%,rgba(14,20,27,0) 30%,rgba(14,20,27,.55) 40%,rgba(14,20,27,.9) 47%,var(--ink) 50%,var(--ink) 100%)}
+.bg.blur img{left:-80px;top:-80px;width:calc(100% + 160px);height:calc(100% + 160px);object-fit:cover;transform:none;filter:blur(16px) brightness(.42) saturate(.9)}
+.bg.blur .shade{background:rgba(14,20,27,.35)}
+.bg.nophoto{background:var(--y)}
 
 /* Header: the channel, the edition badge and one progress segment per scene. */
 #top{position:absolute;left:70px;width:870px;top:236px;height:62px;display:flex;align-items:center;gap:14px;font-size:36px;font-weight:800;text-shadow:var(--lift)}
-#top img{height:52px;filter:drop-shadow(0 2px 8px rgba(0,8,24,.5))}
-#badge{margin-left:auto;padding:9px 24px;border-radius:32px;background:var(--gold);color:var(--navy);font-size:32px;font-weight:800;text-shadow:none;box-shadow:0 4px 18px rgba(0,8,24,.4)}
+#top img{height:52px}
+#badge{margin-left:auto;padding:8px 20px;background:var(--y);color:var(--ink);font-size:32px;font-weight:800;text-shadow:none}
 #segs{position:absolute;left:70px;width:870px;top:318px;display:flex;gap:10px}
-#segs div{flex:1;height:8px;border-radius:4px;background:rgba(252,241,219,.3);overflow:hidden;box-shadow:0 1px 6px rgba(0,8,24,.45)}
-#segs i{display:block;height:100%;width:0;background:var(--gold)}
-#qbar{position:absolute;left:70px;top:344px;max-width:870px;box-sizing:border-box;padding:7px 18px 7px 14px;border-radius:12px;background:rgba(0,17,46,.8);border-left:6px solid var(--gold);font-size:30px;font-weight:700;line-height:1.3;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0;box-shadow:0 4px 18px rgba(0,8,24,.35)}
-#qbar b{margin-right:12px;color:var(--gold);font-weight:800}
+#segs div{flex:1;height:8px;background:rgba(255,255,255,.32);overflow:hidden}
+#segs i{display:block;height:100%;width:0;background:var(--white)}
+#qbar{position:absolute;left:70px;top:344px;max-width:870px;box-sizing:border-box;padding:8px 18px;background:var(--ink);font-size:30px;font-weight:700;line-height:1.3;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0}
+#qbar b{margin-right:12px;color:var(--y);font-weight:800}
+/* On a yellow scene the header turns black. */
+body.yellow #top{color:var(--ink);text-shadow:none}
+body.yellow #top img{filter:brightness(0)}
+body.yellow #badge{background:var(--ink);color:var(--y)}
+body.yellow #segs div{background:rgba(14,20,27,.22)}
+body.yellow #segs i{background:var(--ink)}
 
 /* Scenes. A box holds the text between the header and the captions; its type decides where the text sits. */
 .scene{position:absolute;inset:0;display:none}
@@ -41,106 +51,70 @@ em{font-style:normal;color:var(--gold)}
 .inner{display:flex;flex-direction:column;align-items:flex-start;width:100%}
 .opener .box,.issue .box{justify-content:flex-end}
 .agenda .box,.outro .box{justify-content:center}
-.kicker{padding:.22em .62em;border-radius:.3em;background:rgba(0,17,46,.82);border:3px solid var(--gold);color:var(--gold);font-size:4em;font-weight:800;line-height:1.3;box-shadow:0 6px 24px rgba(0,8,24,.35)}
+.kicker{padding:.16em .5em;background:var(--y);color:var(--ink);font-size:4em;font-weight:800;line-height:1.3}
 /* Beside the question bar (#qbar) the credit keeps to the right third, wrapping if it must. */
 .withq .credit{max-width:340px}
-.credit{position:absolute;right:140px;top:346px;max-width:870px;padding:6px 14px;border-radius:10px;background:rgba(0,17,46,.74);border:1px solid rgba(252,241,219,.32);font-size:22px;font-weight:600;line-height:1.3;color:var(--cream)}
+.credit{position:absolute;right:140px;top:346px;max-width:870px;padding:5px 12px;background:rgba(14,20,27,.66);font-size:22px;font-weight:600;line-height:1.3;color:#fff}
 
-.h1{margin-top:.3em;font-size:9.2em;font-weight:800;line-height:1.2;letter-spacing:-.03em;text-shadow:0 4px 30px rgba(0,8,24,.7),0 2px 6px rgba(0,8,24,.5);text-wrap:balance}
-.ask{margin-top:.38em;font-size:6.6em;font-weight:800;line-height:1.2;color:#fff;letter-spacing:-.02em;text-shadow:var(--lift)}
+.h1{margin-top:.32em;font-size:9.2em;font-weight:800;line-height:1.2;letter-spacing:-.035em;text-shadow:var(--lift);text-wrap:balance}
+.ask{margin-top:.4em;padding:.04em .24em;background:var(--y);color:var(--ink);font-size:6.6em;font-weight:800;line-height:1.24;letter-spacing:-.02em}
 
-.list{display:flex;flex-direction:column;gap:1.8em;margin-top:3.2em;width:100%}
-.row{display:flex;align-items:center;gap:2.4em;padding:1.8em 2.6em;border-radius:2.4em;background:rgba(0,17,46,.8);border:2px solid rgba(252,241,219,.2);box-shadow:0 8px 30px rgba(0,8,24,.3)}
-.row b,.pill b{flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;background:var(--gold);color:var(--navy);font-weight:800}
-.row b{width:1.65em;height:1.65em;font-size:4.6em}
+.list{display:flex;flex-direction:column;margin-top:3em;width:100%;border-top:3px solid rgba(255,255,255,.5)}
+.row{display:flex;align-items:center;gap:2.2em;padding:2em .2em;border-bottom:2px solid rgba(255,255,255,.22)}
+.row b,.pill b{flex:none;display:inline-flex;align-items:center;justify-content:center;background:var(--y);color:var(--ink);font-family:'BarlowC','Pretendard',sans-serif;font-weight:800}
+.row b{width:1.5em;height:1.5em;font-size:5em}
 .row div{min-width:0;flex:1}
-.row strong{display:block;white-space:nowrap;font-size:4.6em;font-weight:800;line-height:1.25;letter-spacing:-.01em}
-.row small{display:block;margin-top:.2em;font-size:3.4em;font-weight:600;line-height:1.3;color:var(--muted)}
+.row strong{display:block;white-space:nowrap;font-size:4.8em;font-weight:800;line-height:1.25;letter-spacing:-.02em}
+.row small{display:block;margin-top:.2em;font-size:3.4em;font-weight:600;line-height:1.3;color:var(--soft)}
 
-.pill{display:inline-flex;align-items:center;gap:.36em;max-width:100%;padding:.2em .7em .2em .2em;border-radius:1em;background:rgba(0,17,46,.82);font-size:4.4em;font-weight:800;line-height:1.25;white-space:nowrap;box-shadow:0 6px 24px rgba(0,8,24,.35)}
-.pill b{width:1.6em;height:1.6em;font-size:.9em}
-.pill i{font-style:normal;font-weight:700;font-size:.82em;color:var(--muted)}
+.pill{display:inline-flex;align-items:center;gap:.4em;max-width:100%;padding:0 .6em 0 0;background:var(--y);color:var(--ink);font-size:4.2em;font-weight:800;line-height:1.5;white-space:nowrap}
+.pill b{width:1.5em;height:1.5em;background:var(--ink);color:var(--y);font-size:1em}
+.pill i{font-style:normal;font-weight:700;font-size:.8em;opacity:.7}
 /* The number and what it is share one line: the number shrinks before its label is pushed off. */
-.ih{margin-top:.55em;font-size:7.2em;font-weight:800;line-height:1.24;letter-spacing:-.03em;color:#fff;text-shadow:0 4px 26px rgba(0,8,24,.75),0 2px 6px rgba(0,8,24,.5);text-wrap:balance}
-.num{display:flex;align-items:flex-end;gap:1.6em;margin-top:1.8em;width:100%}
-.num .v{flex:0 1 auto;min-width:0;font-size:9.6em;font-weight:800;line-height:1.02;letter-spacing:-.035em;white-space:nowrap;color:var(--gold);text-shadow:0 6px 34px rgba(0,8,24,.7),0 2px 6px rgba(0,8,24,.45)}
-.num .v.up{color:var(--up)} .num .v.dn{color:var(--dn)} .num .v{transform-origin:left bottom}
-.num .l{flex:0 0 auto;max-width:8em;padding-bottom:.3em;font-size:4.2em;font-weight:800;line-height:1.2;color:#fff;text-shadow:var(--lift)}
-.card{margin-top:2.6em;width:100%;padding:2.8em 3.2em 3em;border-radius:2.6em;background:rgba(0,17,46,.84);border-left:1em solid var(--gold);box-shadow:0 12px 40px rgba(0,8,24,.35)}
-.card p{font-size:4.6em;font-weight:600;line-height:1.45;color:var(--cream);text-wrap:pretty}
-/* A brief issue (함께 볼 이슈): the number and one line, on a lighter card. */
-.card.brief{margin-top:2.2em;padding:2.2em 2.8em 2.4em;border-left-width:.7em;background:rgba(0,17,46,.78)}
-.card.brief p{font-size:4.4em}
-/* A core issue's 그래서 line is its takeaway: as large as the body it concludes, on its own line. */
-.card .tag.k1{display:block;width:fit-content;max-width:100%;margin-top:.55em;font-size:4.1em;line-height:1.4;font-weight:700}
-.tag{display:inline-block;margin-top:.7em;padding:.3em .7em;border-radius:.4em;font-size:3.3em;font-weight:700;line-height:1.35}
-.tag strong{font-weight:800}
-.tag.k0{background:rgba(94,160,255,.2);color:#CFE1FF} .tag.k1{background:rgba(253,199,73,.18);color:#FFE3A1} .tag.k2{background:rgba(80,210,170,.18);color:#BDF3E2}
+.ih{margin-top:.5em;font-size:7.4em;font-weight:800;line-height:1.22;letter-spacing:-.035em;color:#fff;text-shadow:var(--lift);text-wrap:balance}
+/* A long number takes its own line and its label wraps under it. */
+.num{display:flex;flex-wrap:wrap;align-items:flex-end;column-gap:1.4em;row-gap:1.6em;margin-top:2em;width:100%}
+.num .v{flex:0 0 auto;min-width:0;max-width:100%;font-family:'BarlowC','Pretendard',sans-serif;font-size:16em;font-weight:800;line-height:1;letter-spacing:-.01em;white-space:nowrap;color:#fff;text-shadow:var(--lift);transform-origin:left bottom}
+.num .v.up{color:var(--up)} .num .v.dn{color:var(--dn)}
+/* A value written in words ('두 배 육박') is set smaller than a figure. */
+.num .v.word{font-family:'Pretendard',sans-serif;font-size:11em;line-height:1.12;letter-spacing:-.04em}
+.num .l{flex:0 0 auto;max-width:8em;padding-bottom:.5em;font-size:4.2em;font-weight:800;line-height:1.25;color:var(--y);text-shadow:var(--lift)}
+.card{margin-top:2em;width:100%}
+.card p{font-size:4.6em;font-weight:600;line-height:1.45;color:var(--soft);text-wrap:pretty}
+.card.brief{margin-top:1.8em}
+.tag{display:block;width:fit-content;max-width:100%;margin-top:.8em;font-size:4.2em;font-weight:800;line-height:1.4;color:var(--y)}
+.tag strong{display:inline-block;margin-right:.3em;padding:0 .3em;background:var(--y);color:var(--ink);font-weight:800}
+.tag.k0,.tag.k2{color:#fff}
 
-.sigs{width:100%;margin-top:2.4em;padding:.6em 3.2em;border-radius:2.6em;background:rgba(0,17,46,.72);border:2px solid rgba(252,241,219,.16)}
-.sig{display:flex;gap:.55em;align-items:flex-start;padding:.6em 0;font-size:4.8em;font-weight:700;line-height:1.35}
-.sig+.sig{border-top:2px solid rgba(252,241,219,.14)}
-.sig b{flex:none;color:var(--gold)}
-.oq{align-self:stretch;margin-top:1em;font-size:6.2em;font-weight:800;line-height:1.28;letter-spacing:-.02em;color:#fff;text-align:left;text-wrap:balance;text-shadow:var(--lift)}
+/* Yellow scenes: black type. */
+.nophoto .h1,.nophoto .ih,.nophoto .num .v,.nophoto .oq{color:var(--ink);text-shadow:none}
+.nophoto .num .v.up{color:#C8102E} .nophoto .num .v.dn{color:#1652CC}
+.nophoto .num .l,.nophoto .tag{color:var(--ink);text-shadow:none}
+.nophoto .tag strong{background:var(--ink);color:var(--y)}
+.nophoto .card p,.nophoto .row small{color:rgba(14,20,27,.78)}
+.nophoto .kicker,.nophoto .pill,.nophoto .ask{background:var(--ink);color:var(--y)}
+.nophoto .pill b{background:var(--ink);color:var(--y);border-right:2px solid rgba(252,197,71,.5)}
+.nophoto .list{border-top-color:var(--ink)}
+.nophoto .row{border-bottom-color:rgba(14,20,27,.3)}
+.nophoto .row b{background:var(--ink);color:var(--y)}
+
+.sigs{width:100%;margin-top:2.6em;border-top:.8em solid var(--ink)}
+.sig{display:flex;gap:.55em;align-items:flex-start;padding:.55em 0;font-size:4.8em;font-weight:800;line-height:1.35;border-bottom:3px solid rgba(14,20,27,.3)}
+.sig b{flex:none}
+.oq{align-self:stretch;margin-top:.9em;font-size:6.6em;font-weight:800;line-height:1.26;letter-spacing:-.03em;color:#fff;text-align:left;text-wrap:balance}
 .play .down{display:inline-flex;width:.9em;height:.9em;margin-left:.3em}
 .play .down svg{width:100%;height:100%}
-.mailrow{align-self:center;display:flex;align-items:center;gap:.5em;margin-top:2.2em;padding:.6em 1.1em;border-radius:1em;background:rgba(0,17,46,.8);border:2px solid rgba(253,199,73,.5);font-size:3.6em;font-weight:700;line-height:1.3;color:var(--cream)}
+.mailrow{align-self:flex-start;display:flex;align-items:center;gap:.5em;margin-top:2em;padding:.5em .8em;border:3px solid var(--ink);font-size:3.6em;font-weight:700;line-height:1.3;color:var(--ink)}
 .mailrow svg{flex:none;width:1.3em;height:1.3em}
-.play{align-self:center;display:inline-flex;align-items:center;gap:.4em;margin-top:1.4em;padding:.46em .9em;border-radius:.6em;background:var(--red);color:#fff;font-size:5.2em;font-weight:800;line-height:1.2;box-shadow:0 12px 40px rgba(230,33,23,.45)}
+.play{align-self:flex-start;display:inline-flex;align-items:center;gap:.4em;margin-top:1.6em;padding:.42em .9em;background:var(--ink);color:var(--y);font-size:5.2em;font-weight:800;line-height:1.2}
 .play svg{width:.9em;height:.9em;flex:none}
 
 /* Captions: the spoken script, above YouTube's bottom controls. */
 #cap{position:absolute;left:70px;width:870px;top:1340px;height:160px;display:flex;align-items:center;justify-content:center}
-#capbox{max-width:870px;padding:14px 28px;border-radius:22px;background:rgba(0,12,34,.86);font-size:44px;font-weight:700;line-height:1.36;text-align:center;opacity:0;text-wrap:balance;box-shadow:0 8px 30px rgba(0,8,24,.35)}
-/* The episode's studio look in 9:16 (2026-11-04). Studio navy, glass panels with a lit rim and a deep
-   shadow, yellow as the only accent (red and blue only for a rise or a fall), Barlow Condensed numerals, and a floor grid
-   that recedes toward a horizon glow under the text. Pictures, their placement and the safe area are unchanged. */
-@font-face{font-family:'BarlowC';font-weight:700;src:url(fonts/BarlowCondensed-Bold.woff2) format('woff2');}
-@font-face{font-family:'BarlowC';font-weight:800;src:url(fonts/BarlowCondensed-ExtraBold.woff2) format('woff2');}
-:root{--navy-900:#040B22;--navy:#0A1A40;--gold:#FFD43B;--cream:#EEF2FA;--muted:#AEBBDB;--up:#FF5C66;--dn:#5E9BFF;--r:28px;
- --glass:linear-gradient(155deg,rgba(255,255,255,.14) 0%,rgba(255,255,255,.05) 38%,rgba(255,255,255,.02) 100%),
-  linear-gradient(180deg,rgba(20,44,100,.88),rgba(8,20,52,.92));
- --rim:inset 0 1px 0 rgba(255,255,255,.28),inset 0 0 0 1px rgba(255,255,255,.10),inset 0 -1px 0 rgba(0,0,0,.25);
- --drop:0 28px 60px -18px rgba(0,4,16,.8),0 8px 18px rgba(0,4,16,.4);
- --pill:linear-gradient(180deg,#FFE070,#FFC928);--pillglow:0 6px 18px rgba(255,200,40,.32)}
-.bg .shade{background:linear-gradient(180deg,rgba(4,11,34,.7) 0%,rgba(4,11,34,.1) 13%,rgba(4,11,34,.12) 22%,rgba(4,11,34,.62) 32%,rgba(4,11,34,.78) 42%,rgba(4,11,34,.88) 56%,rgba(4,11,34,.94) 74%,#040B22 100%)}
-.bg.blur .shade{background:linear-gradient(180deg,rgba(4,11,34,.6) 0%,rgba(4,11,34,.2) 14%,rgba(4,11,34,.4) 24%,rgba(4,11,34,.68) 34%,rgba(4,11,34,.82) 50%,rgba(4,11,34,.9) 70%,rgba(4,11,34,.94) 86%,#040B22 100%)}
-.bg.nophoto{background:radial-gradient(900px 760px at 14% 6%,rgba(64,128,255,.55),transparent 62%),
-  radial-gradient(700px 640px at 96% 24%,rgba(0,196,255,.20),transparent 60%),linear-gradient(180deg,#0B1C4A 0%,#071538 55%,#040B22 100%)}
-.bg.nophoto::after{background-image:repeating-linear-gradient(118deg,rgba(255,255,255,.03) 0 1px,transparent 1px 14px);background-size:auto}
-#floor{position:absolute;inset:0;overflow:hidden;pointer-events:none}
-#floor .plane{position:absolute;left:-50%;right:-50%;top:1210px;height:1200px;transform-origin:50% 0;transform:perspective(700px) rotateX(64deg);
-  background:linear-gradient(rgba(120,170,255,.18) 2px,transparent 2px) 0 0/100% 84px,linear-gradient(90deg,rgba(120,170,255,.18) 2px,transparent 2px) 0 0/84px 100%;
-  -webkit-mask-image:linear-gradient(180deg,transparent 0%,#000 16%,rgba(0,0,0,.5) 55%,transparent 85%)}
-#floor .horizon{position:absolute;left:0;right:0;top:1060px;height:300px;background:radial-gradient(60% 50% at 50% 50%,rgba(90,150,255,.22),transparent 70%)}
-/* header: a yellow pill for the edition, a glowing progress line */
-#badge{background:var(--pill);color:#13130F;border-radius:999px;box-shadow:var(--pillglow)}
-#segs div{background:rgba(255,255,255,.22)}
-#segs i{background:var(--gold);box-shadow:0 0 10px rgba(255,212,59,.7)}
-#qbar{background:var(--glass);border-left:0;border-radius:999px;padding:7px 22px;box-shadow:var(--rim),0 8px 24px rgba(0,4,16,.45)}
-.credit{background:rgba(5,14,40,.78);border:1px solid rgba(255,255,255,.18);border-radius:12px}
-/* glass panels */
-.row,.card,.card.brief,.sigs,.mailrow,.pill{background:var(--glass);border:0;box-shadow:var(--rim),var(--drop)}
-.row,.card,.sigs{border-radius:var(--r)}
-.pill,.mailrow{border-radius:999px}
-.card{position:relative}
-.card::before{content:'';position:absolute;left:0;top:28px;bottom:28px;width:8px;border-radius:0 4px 4px 0;background:var(--gold);box-shadow:0 0 16px rgba(255,212,59,.6)}
-.sig+.sig{border-top-color:rgba(255,255,255,.12)}
-.kicker{background:var(--pill);border:0;color:#13130F;border-radius:999px;box-shadow:var(--pillglow)}
-.row b,.pill b{background:var(--pill);color:#13130F;font-family:'BarlowC','Pretendard',sans-serif;box-shadow:var(--pillglow)}
-/* numerals: Barlow Condensed, a soft glow in their colour */
-.num .v{font-family:'BarlowC','Pretendard',sans-serif;font-size:11em;letter-spacing:-.01em;text-shadow:0 0 30px rgba(255,212,59,.35),0 4px 20px rgba(0,8,24,.6)}
-.num .v.up{text-shadow:0 0 30px rgba(255,92,102,.3),0 4px 20px rgba(0,8,24,.6)}
-.num .v.dn{text-shadow:0 0 30px rgba(94,155,255,.3),0 4px 20px rgba(0,8,24,.6)}
-.tag{border-radius:14px}
-.tag.k0,.tag.k2{background:rgba(255,255,255,.10);color:#E3EAF8}
-.tag.k1{background:rgba(255,212,59,.16);color:#FFE38A}
-.play{background:var(--pill);color:#13130F;border-radius:999px;box-shadow:0 12px 36px rgba(255,200,40,.35)}
-#capbox{background:linear-gradient(180deg,rgba(14,30,72,.92),rgba(5,12,32,.94));border-radius:24px;box-shadow:var(--rim),0 10px 30px rgba(0,4,16,.45)}
+#capbox{max-width:870px;padding:12px 26px;background:var(--ink);font-size:44px;font-weight:700;line-height:1.36;text-align:center;opacity:0;text-wrap:balance}
 </style>
 </head><body>
 <div id="bgs"></div>
-<div id="floor" aria-hidden="true"><i class="horizon"></i><i class="plane"></i></div>
 <div id="stage"></div>
 <div id="top"><img src="logo_mark.png" alt="">뭐든story<span id="badge"></span></div>
 <div id="segs"></div>

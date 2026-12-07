@@ -175,8 +175,9 @@ def cut_pictures(job, episode, plan, settings, library, issues):
         path = Path(asset['file'])
         if not path.is_absolute():
             path = Path(settings.video_asset_dir) / path
-        credit = f"자료사진 · {credit_author(asset.get('author'))} · {asset.get('license', '')}" if asset.get('kind') == '자료사진' else ''
-        return {'path': str(path), 'credit': credit}
+        photo = asset.get('kind') == '자료사진'
+        credit = f"자료사진 · {credit_author(asset.get('author'))} · {asset.get('license', '')}" if photo else ''
+        return {'path': str(path), 'credit': credit, 'photo': photo}
 
     about = {i.number: i.about for i in issues}
     issues = []
@@ -687,28 +688,30 @@ class ShortsRenderer:
                       'button': OUTRO['button'], 'mail': OUTRO['mail_line']}}]
 
     def _pictures(self, job, plan, episode, scenes, page, issues):
-        """bg, blur and credit per scene, each picture copied once into page/img: the opener shows the episode's picture
-        sharp, each issue the first of its own that no earlier issue shows, else the plain background, which is the
-        design and no finding (owner, 2026-11-06: never another issue's picture, never one behind two issues). The
-        agenda and the outro show the cover blurred. The credit is the shown picture's own."""
+        """bg, blur and credit per scene, each picture copied once into page/img: the opener shows the episode's photo
+        sharp, each issue the first of its own that no earlier issue shows, else the yellow scene, which is the design
+        and no finding (owner, 2026-11-06: never another issue's picture, never one behind two issues). Only a real
+        photo is shown; an illustration counts as no picture (owner, 2026-12-07). The agenda shows the cover blurred
+        and the end screen is always yellow. The credit is the shown picture's own."""
         found = cut_pictures(job, episode, plan, self.settings, self.library, issues)
 
         def usable(picture):
-            return picture if picture and Path(picture['path']).is_file() else None
+            return picture if picture and picture.get('photo') and Path(picture['path']).is_file() else None
 
-        cover = usable(found['cover'])
-        chosen, shown = [(usable(found['hook']) or cover, False), (cover, True)], set()
+        hook = usable(found['hook'])
+        cover = usable(found['cover']) or hook or next((p for own in found['issues'] for p in map(usable, own) if p), None)
+        chosen, shown = [(hook or cover, False), (cover, True)], set()
         for own in found['issues']:
             picture = next((p for p in map(usable, own) if p and p['path'] not in shown), None)
             if picture:
                 shown.add(picture['path'])
             chosen.append((picture, False))
-        chosen.append((cover, True))
+        chosen.append((None, False))
         names, pictures, findings = {}, [], []
         for scene, (picture, blur) in zip(scenes, chosen, strict=True):
             if picture is None:
                 scene.update(bg=None, blur=False, credit='')
-                if scene['type'] != 'issue':
+                if scene['type'] in {'opener', 'agenda'}:
                     findings.append(f"Shorts scene without a picture: {scene['id']}")
                 continue
             path = Path(picture['path'])

@@ -117,7 +117,10 @@ async def test_pictures_are_kept_checked_and_unmade_slots_fall_back(tmp_path):
         library['fixture-illustration']
 
 
-async def test_pictures_are_made_before_speech_and_the_episode_is_delivered(brief, video, tmp_path, monkeypatch):  # noqa: F811
+async def test_a_picture_without_a_photo_is_never_generated_and_the_episode_is_delivered(brief, video, tmp_path,  # noqa: F811
+                                                                                          monkeypatch):
+    # Owner, 2026-12-07: real photos only. A story picture with no photo request is recorded as failed before speech
+    # and shows its fallback; the image runtime is never asked.
     from quant_company.video.contracts import VisualReview
     from quant_company.video.runner import VideoRunner
 
@@ -134,7 +137,7 @@ async def test_pictures_are_made_before_speech_and_the_episode_is_delivered(brie
     monkeypatch.setattr(VideoRunner, '__init__', with_images)
     job, speech = await produce_inspected(store, tmp_path, monkeypatch, provider, InspectedRenderer(), brief)
     assert job['state'] == 'uploading', job['error']
-    assert len(images.calls) == 1 and job['qa']['illustrations']['gen-1']['sha256']
+    assert not images.calls and job['qa']['illustrations']['gen-1']['failed'] == 'no_photo'
     assert job['qa']['illustrations_offered'] is True
     plan_request = next(c for c in provider.calls if c.output_contract == 'video_episode_v1')
     assert 'Story pictures' in plan_request.prompt and len(scene_takes(speech)) == len(episode().scenes)
@@ -227,15 +230,16 @@ def test_the_page_shows_a_generated_picture_without_any_label(tmp_path):
     renderer.episode_assets = library_entries(job, plan, settings, shelf)
     page, scenes, used = renderer._page(job, plan, tmp_path / 'render')
     head = next(s for s in scenes if s['id'] == 'head')['data']['image']
-    # Owner (2026-10-13): no 'AI 생성 이미지' text on screen.
-    assert head == {'file': 'img/gen-1-abc.png', 'credit': ''} and (page / 'img' / 'gen-1-abc.png').is_file()
+    # Owner (2026-10-13): no 'AI 생성 이미지' text on screen. An older job's generated picture is no photo: the v6 card
+    # shows its number on yellow instead of drawing it (owner, 2026-12-07).
+    assert head == {'file': 'img/gen-1-abc.png', 'credit': '', 'photo': False} and (page / 'img' / 'gen-1-abc.png').is_file()
     assert renderer.generated_used == {'gen-1'}
     photo = next(s for s in scenes if s['id'] == 'photo')['data']['image']
     assert photo['credit'] == '자료사진 · A · CC BY 4.0'
     failed = {**job, 'qa': {'illustrations': {'gen-1': {'failed': 'quota'}}}}
     renderer.episode_assets, renderer.generated_used = library_entries(failed, plan, settings, shelf), set()
     _, scenes, _ = renderer._page(failed, plan, tmp_path / 'render-fallback')
-    assert next(s for s in scenes if s['id'] == 'head')['data']['image'] == {'file': 'img/illu.png', 'credit': ''}
+    assert next(s for s in scenes if s['id'] == 'head')['data']['image'] == {'file': 'img/illu.png', 'credit': '', 'photo': False}
     assert renderer.generated_used == set()
 
 
@@ -358,8 +362,8 @@ async def test_a_checked_real_photo_is_used_and_credited_instead_of_a_generated_
     assert entries['gen-1']['kind'] == '자료사진' and entries['gen-1']['license'] == 'CC BY-SA 4.0'
 
 
-async def test_photos_are_looked_up_and_checked_once_per_plan_even_when_one_is_generated(brief, video, tmp_path,  # noqa: F811
-                                                                                         monkeypatch):
+async def test_photos_are_looked_up_and_checked_once_per_plan_even_when_one_is_rejected(brief, video, tmp_path,  # noqa: F811
+                                                                                        monkeypatch):
     pytest.importorskip('PIL')  # photo framing and checks need the video extra (Pillow)
     # 2026-10-13 v2: every generated picture changed the set of missing photos, so Commons and Claude were asked again.
     from quant_company.video import photos
@@ -397,7 +401,7 @@ async def test_photos_are_looked_up_and_checked_once_per_plan_even_when_one_is_g
     assert searched == ['SK hynix Icheon', 'crude oil tanker']
     assert sum('visual-photos' in c.request_id for c in provider.calls) == 1
     made = job['qa']['illustrations']
-    assert made['gen-1']['kind'] == '자료사진' and 'kind' not in made['gen-2'] and len(images.calls) == 1
+    assert made['gen-1']['kind'] == '자료사진' and made['gen-2']['failed'] == 'no_photo' and not images.calls
 
 
 def test_an_episode_photo_reaches_fargate_as_a_credited_library_photo_not_a_generated_file(tmp_path):

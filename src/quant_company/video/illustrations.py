@@ -1,6 +1,10 @@
 """Story-specific pictures for an episode (owner decision 2026-10-12).
 
-The plan's illustration briefs go to the separate Codex image runtime (providers/video_image_runtime.py: subscription,
+Since 2026-12-07 the episode runner no longer generates pictures (owner: real photos only; runner.illustrate): a story
+picture is a real photo found for the episode (video/photos.py) or its library fallback. make_next and the image client
+below are the generator's code, kept for the jobs that still carry a generated picture.
+
+The plan's illustration briefs went to the separate Codex image runtime (providers/video_image_runtime.py: subscription,
 image tool only). Each picture is checked (PNG, size, checksum) and kept with the job; a slot that cannot be made uses
 its library fallback, so the episode is always produced. One request per brief: an answer lost in transit is read back
 from the runtime's receipt and never generated twice.
