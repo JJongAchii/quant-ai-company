@@ -40,7 +40,7 @@ GREETING = '안녕하세요, 그래서, 오늘장입니다.'
 
 
 def chromium():
-    if not importlib.util.find_spec('playwright'):
+    if not importlib.util.find_spec('playwright') or not importlib.util.find_spec('PIL'):
         pytest.skip('Install optional video dependencies and Chromium')
 
 
@@ -107,6 +107,7 @@ def test_a_copy_renders_the_channels_name_greeting_and_upload_copy(tmp_path):
 
 
 def test_the_screen_shows_the_channels_name_and_its_logo(tmp_path):
+    chromium()
     import shutil
     from importlib.resources import files
 
@@ -114,7 +115,6 @@ def test_the_screen_shows_the_channels_name_and_its_logo(tmp_path):
 
     from quant_company.video.motion import CHROMIUM_ARGS
 
-    chromium()
     page = tmp_path / 'page'
     shutil.copytree(files('quant_company.video').joinpath('design'), page)
     lines = brand_lines('sotodaysmarket')
@@ -145,11 +145,11 @@ def test_the_screen_shows_the_channels_name_and_its_logo(tmp_path):
 
 
 def test_the_thumbnail_gets_the_channels_bar_over_the_delivered_picture(tmp_path):
+    chromium()
     from PIL import Image
 
     from quant_company.video import thumbnail as thumbs
 
-    chromium()
     source_png, out = tmp_path / 'delivered.png', tmp_path / 'copy'
     out.mkdir()
     Image.new('RGB', (1280, 720), (40, 160, 90)).save(source_png)
