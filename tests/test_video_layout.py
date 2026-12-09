@@ -658,3 +658,33 @@ def test_a_statement_needs_its_lines_counts_as_an_issue_scene_and_names_its_scen
     assert ok.type in FACT_SCENES and ok.type in SOURCE_CARDS
     [timed] = scene_timings([{'id': 'chain', 'type': 'statement', 'data': STATEMENT, 't0': 0, 't1': 5}])
     assert timed['heading'] == '오픈AI 조달 목표 최대 200억달러로 축소'
+
+
+# The 12/09 AM scenes that came out broken from the first render on the new template.
+TARIFF = {'chips': ['교역·관세', '수개월'], 'title': '교역 급증엔 가격효과, 관세엔 경고가 남았다', 'source': '이투데이',
+          'unit_note': '관세율 · 최대치는 조건부 · 트럼프: 미국에 공장 없는 외국 기업 업종별 최대 300% 위협 · '
+                       '삼성전자·SK하이닉스 모두 미국 D램·낸드 공장 없음',
+          'rows': [{'n': 15, 'tag': '유지', 'name': '한미 합의 관세율', 'label': '15%'},
+                   {'n': 25, 'tag': '검토 가능', 'name': '협의 불충분 판단 시', 'label': '최대 25%'}],
+          'side': {'title': '중국 11월 교역 · 연합뉴스',
+                   'rows': [['한국에서 수입', '105.2% 증가'], ['한국으로 수출', '68.2% 증가'], ['승용차 내수 판매', '23.1% 감소']],
+                   'signal': '블룸버그: 중국 수입 급증은 시장 개방보다 석유·금속·반도체 가격 상승과 금 수요 · '
+                             '물량·내수 회복으로 번졌는지는 확인 안 됨'}}
+SECURITY = {'chips': ['보안', '수일~수주'], 'title': 'LG에너지솔루션 공장은 다시 돌지만 자료 유출은 조사 중',
+            'image': {'asset': 'fixture-illustration'},
+            'rows': [{'big': '13곳', 'sub': '세계 공장 15곳 중 재가동 · 남은 공장도 이르면 오늘 정상화(회사 설명)', 'chip': '복구',
+                      'kind': 'counter', 'source': 'SBS 뉴스'},
+                     {'sub': '과기부·국가수사본부·국정원 조사 · 소비자 앱 사흘째 중단', 'chip': '조사 중', 'kind': 'signal',
+                      'text': '공격 주체·배터리 설계·공정 자료 유출 여부', 'source': 'SBS 뉴스'},
+                     {'sub': '회사 설명과 당국 조사 결과를 구분할 단계', 'chip': '해석', 'kind': 'interp',
+                      'text': '생산 복구는 안도 신호지만 자료 유출이 없었다는 걸 입증하진 않음', 'source': '분석 · 근거 SBS 뉴스'}]}
+
+
+def test_a_two_line_bar_note_sits_above_the_bars_and_a_photo_scene_without_a_photo_stands_on_yellow(tmp_path):
+    plan = plan_with(scene('tariff', '함께 볼 이슈', 'bars', TARIFF), scene('security', '함께 볼 이슈', 'photo', SECURITY))
+    found = measure(tmp_path, plan, {'note': '.paper .lab', 'bar': '.bar'}, probe=PICTURES, library=fixture_library(tmp_path))
+    for name in ('tariff', 'security'):
+        assert not [x for x in found[name]['qa'] if x[0] in BROKEN + ('empty-bottom',)], (name, found[name]['qa'])
+    [note] = found['tariff']['note']
+    assert note['h'] > 50 and note['b'] < min(b['t'] for b in found['tariff']['bar'])  # two lines, then the bars
+    assert found['security']['probe'] == {'photo': 0, 'yellow': 1, 'marks': []}

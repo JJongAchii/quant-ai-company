@@ -283,9 +283,11 @@ const CARDS = {
     const nameW = d.name_w || 300, gap = d.gap || Math.min(76, Math.floor(470 / n)), bh = Math.min(44, gap - 22);
     // name column | negative bars | axis | positive bars + value. Negative values sit just right of the axis.
     const half = Math.floor((W - 36 - nameW - 20 - 230) / 2), x0 = 36 + nameW + 20 + half;
-    let h = `<div class="lab" style="position:absolute;left:36px;top:28px">${d.unit_note}</div><div style="position:absolute;left:${x0}px;top:80px;width:2px;height:${n * gap + 10}px;background:var(--ink)"></div>`;
+    // The note runs above the chart and may take two lines; the chart starts under it (12/09 AM: a two-line note was
+    // drawn over the first bar's name). Rows sit at chart coordinates: the axis at 0, the first bar at 10.
+    let h = `<div style="position:absolute;left:${x0}px;top:0;width:2px;height:${n * gap + 10}px;background:var(--ink)"></div>`;
     d.rows.forEach((r, i) => {
-      const v = rowsN[i], y = 90 + i * gap, w = Math.max(4, Math.abs(v) / max * half), neg = v < 0;
+      const v = rowsN[i], y = 10 + i * gap, w = Math.max(4, Math.abs(v) / max * half), neg = v < 0;
       h += `<div style="position:absolute;left:36px;top:${r.tag ? y - 6 : y + (bh - 34) / 2}px;width:${nameW}px;font-size:28px;font-weight:800;line-height:1.15">${r.name}${r.tag ? `<div class="note" style="font-size:18px;margin-top:2px">${r.tag}</div>` : ''}</div>`;
       if (v !== 0) h += `<div class="bar" style="top:${y}px;height:${bh}px;${neg ? `left:${x0 - w}px;transform-origin:right` : `left:${x0 + 2}px;transform-origin:left`};width:${w}px;background:${neg ? 'var(--dn)' : 'var(--up)'}" data-bar="${(0.4 + i * 0.06).toFixed(2)}"></div>`;
       h += `<div class="num ${v === 0 ? 'muted' : neg ? 'dnc' : 'upc'}" style="position:absolute;top:${y + (bh - 36) / 2}px;left:${neg || v === 0 ? x0 + 16 : x0 + w + 14}px;font-size:34px;white-space:nowrap" data-in="${(0.8 + i * 0.06).toFixed(2)}">${r.label}</div>`;
@@ -318,11 +320,14 @@ const CARDS = {
         <div style="position:absolute;left:38px;right:38px;top:326px" data-in="1.3"><div class="lab strong"><span class="mk">확인할 신호</span></div>
         <div class="body" style="font-size:28px;margin-top:12px">${d.side.signal}</div></div></div>`;
     }
-    return header(d) + left + `<div class="paper" style="left:${X}px;top:${TOP}px;width:${W}px;height:${H}px;border-top:6px solid var(--ink)" data-in="0.2">${h}${d.source ? `<div style="position:absolute;right:30px;bottom:24px">${src(d.source)}</div>` : ''}</div>` + side;
+    // A long note and many rows together scale down to stay above the source line.
+    const chart = `<div style="position:absolute;left:0;right:0;top:0;bottom:64px;overflow:hidden" data-fitbox><div>
+        <div class="lab" style="margin:28px 36px 0">${d.unit_note ?? ''}</div><div style="position:relative;margin-top:19px;height:${n * gap + 20}px">${h}</div></div></div>`;
+    return header(d) + left + `<div class="paper" style="left:${X}px;top:${TOP}px;width:${W}px;height:${H}px;border-top:6px solid var(--ink)" data-in="0.2">${chart}${d.source ? `<div style="position:absolute;right:30px;bottom:24px">${src(d.source)}</div>` : ''}</div>` + side;
   },
 
   // The brief's reading beside its photo: the photo fills the right half of the frame, three ruled rows on the left.
-  // Without a real photo the rows take the whole stage in three columns.
+  // Without a real photo the first number stands on yellow and the other rows beside it.
   photo(d) {
     const pic = isPhoto(d.image);
     const row = (r, i, size) => `<div class="prow" data-in="${(0.5 + i * 0.15).toFixed(2)}">
@@ -333,7 +338,21 @@ const CARDS = {
       return photo(d.image, 864, -130, 960, 880) + sideHeader(d, 800)
         + `<div class="glass" style="left:0;top:196px;width:800px;height:524px;overflow:hidden" data-in="0.3" data-fitbox><div style="min-height:100%;display:flex;flex-direction:column;justify-content:space-between">${d.rows.map((r, i) => row(r, i, 52)).join('')}</div></div>`;
     }
-    return header(d) + `<div class="glass" style="left:0;top:${TOP}px;width:1728px;height:${H}px;display:flex;gap:56px;align-items:flex-start" data-in="0.3">${d.rows.map((r, i) => `<div style="flex:1;min-width:0;border-top:6px solid var(--ink)">${row(r, i, 72)}</div>`).join('')}</div>`;
+    // Without a real photo the scene's number stands on yellow, like a headline's (12/09 AM: three columns of rows left
+    // the lower half of the stage empty). The first row with a number leads; the others stand under rules beside it.
+    const at = Math.max(0, d.rows.findIndex(r => r.big)), lead = d.rows[at], rest = d.rows.filter((_, i) => i !== at);
+    const label = r => `${r.chip ?? ''}${r.source ? ` <span class="src" style="color:#5C4A10">${r.source}</span>` : ''}`;
+    return header(d) + `<div class="ybox" style="left:0;top:${TOP}px;width:1728px;height:${H}px" data-in="0.2">
+        <div style="position:absolute;left:56px;top:48px;bottom:40px;width:${rest.length ? 900 : 1600}px;overflow:hidden" data-fitbox><div>
+          <div style="font-size:30px;font-weight:800">${label(lead)}</div>
+          ${lead.big ? `<div class="one" style="margin-top:18px;line-height:1.2" data-fit data-in="0.4"><span class="num" style="font-size:210px">${dirArrow(lead.dir)}${lead.big}</span></div>` : ''}
+          ${lead.text ? `<div style="font-size:${lead.big ? 34 : 64}px;font-weight:800;margin-top:18px;line-height:1.3;text-wrap:balance">${lead.text}</div>` : ''}
+          ${lead.sub ? `<div style="font-size:28px;font-weight:700;margin-top:18px;line-height:1.35">${lead.sub}</div>` : ''}</div></div>
+        ${rest.length ? `<div style="position:absolute;left:1020px;right:56px;top:48px;bottom:40px;overflow:hidden" data-fitbox><div>${rest.map((r, i) => `<div style="border-top:6px solid var(--ink);padding:16px 0 26px" data-in="${(0.7 + i * 0.15).toFixed(2)}">
+            <div style="font-size:24px;font-weight:800">${label(r)}</div>
+            ${r.big ? `<div class="one" style="margin-top:8px;line-height:1.1" data-fit><span class="num" style="font-size:76px">${dirArrow(r.dir)}${r.big}</span></div>` : ''}
+            ${r.text ? `<div style="font-size:30px;font-weight:800;margin-top:8px;line-height:1.3;text-wrap:balance">${r.text}</div>` : ''}
+            ${r.sub ? `<div style="font-size:22px;font-weight:700;margin-top:8px;line-height:1.35">${r.sub}</div>` : ''}</div>`).join('')}</div></div>` : ''}</div>`;
   },
 
   // One sentence carries the scene: the claim set very large with its key words under the highlighter, up to three
