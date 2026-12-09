@@ -15,9 +15,11 @@ from ..company import PolicyError
 from ..contracts import PROMPT_MAX_CHARS, ProviderAttachment, ProviderFault, ProviderRequest
 from ..providers.claude_runner import CLAUDE_ONLY, ClaudeRequest
 from ..providers.client import RuntimeClient
+from . import copies as copies_module
 from . import shorts_review
 from . import store as store_module
 from . import thumbnail as thumbs
+from .channels import CHANNELS, brand_lines
 from .contracts import (
     VideoReview,
     VisualReview,
@@ -26,6 +28,8 @@ from .contracts import (
     review_prompt,
     visual_review_prompt,
 )
+from .copies import HOLD as COPY_HOLD
+from .copies import CopyStore
 from .craft import craft_review, with_craft
 from .episode import (
     ScreenFix,
@@ -178,9 +182,10 @@ def voice(job):
     return {'voice': policy['voice'], **({'voice_id': policy['voice_id']} if policy.get('voice_id') else {})}
 
 
-def brand_requests(job):
+def brand_requests(job, lines=None):
+    """The speech requests of the fixed lines (lines: a channel's, channels.brand_lines; 뭐든story's by default)."""
     return {name: {'text': line['say'], **voice(job), 'model': job['policy']['speech_model']}
-            for name, line in BRAND.items()}
+            for name, line in (lines or BRAND).items()}
 
 
 def brand_name(name, request):
@@ -278,6 +283,7 @@ class VideoRunner:
         self._remote = None
         self.youtube = youtube or YouTube(self.settings)
         self.shorts, self.shorts_renderer = ShortsStore(company), None
+        self.copies = CopyStore(company)
 
     @property
     def images(self):
@@ -600,7 +606,10 @@ class VideoRunner:
             await asyncio.to_thread(self.store.resume_login_blocks)
         job = await asyncio.to_thread(self.store.claim)
         if not job:
-            # The episode always goes first: a Shorts step runs only when no episode is in production.
+            # The episode always goes first: a copy or Shorts step runs only when no episode is in production. A copy's
+            # steps are short (a render on Fargate watched once a minute), so it goes before the Shorts.
+            if self.copies.enabled() and (stepped := await self.copy_tick()) is not None:
+                return stepped
             return await self.shorts_tick() if self.shorts.enabled() else {"state": "idle"}
         try:
             if digest(job["source"]) != job["source_digest"]:
@@ -665,6 +674,161 @@ class VideoRunner:
                                         '쇼츠를 만들지 못했습니다. 본편은 영향이 없습니다.')
         current = await asyncio.to_thread(self.shorts.get, row['job_id'])
         return {"state": "shorts_" + current['state'], "job_id": str(row['job_id'])}
+
+    # ---- Channel copies (video/copies.py) ---------------------------------------------------------------------
+
+    async def copy_tick(self):
+        """One step of another channel's copy of a delivered episode or Shorts; None when no copy is due."""
+        await asyncio.to_thread(self.copies.sync_deliveries)
+        row = await asyncio.to_thread(self.copies.claim)
+        if not row:
+            return None
+        job = await asyncio.to_thread(self.store.get, row['job_id'])
+        what = f"{CHANNELS[row['channel']]['name']}용 {copies_module.OBJECT[row['kind']]}"
+        unaffected = f"뭐든story {copies_module.TOPIC[row['kind']]} 영향이 없습니다."
+        try:
+            if digest(job["source"]) != job["source_digest"] or not self.store.allowed(job):
+                raise PolicyError('Video production account or source policy changed')
+            async with holding(self.copies, row, COPY_HOLD):
+                await self.copy_step(row, job)
+        except UncertainEffect:
+            await asyncio.to_thread(self.copies.skip, row, 'external_effect_requires_reconciliation',
+                                    f'{what} 만들지 못했습니다: 음성 생성 결과를 확인할 수 없어 같은 요청을 다시 보내지 않습니다. {unaffected}')
+        except Exception as error:  # noqa: BLE001 - Fargate, Chromium and Runway errors arrive in many shapes
+            await asyncio.to_thread(self.copies.skip, row, f'copy_failed:{type(error).__name__}: {error}',
+                                    f'{what} 만들지 못했습니다({type(error).__name__}). {unaffected}')
+        current = await asyncio.to_thread(self.copies.get, row['id'])
+        return {'state': 'copy_' + current['state'], 'job_id': str(row['job_id'])}
+
+    async def copy_step(self, row, job):
+        if row['kind'] == 'episode':
+            await self.copy_episode(row, job)
+        else:
+            await self.copy_shorts(row, job)
+
+    async def copy_audio(self, job, takes, source, directory):
+        """The delivered render's own takes (speech-NN.mp3 beside its files: its directory is named by them), else
+        fetched again from Runway."""
+        paths = []
+        for index in range(len(takes)):
+            kept = Path(source) / f'speech-{index:02}.mp3'
+            if not kept.is_file():
+                return await self.fetch_audio(job, takes, directory)
+            paths.append(directory / kept.name)
+            await asyncio.to_thread(shutil.copyfile, kept, paths[-1])
+        return paths
+
+    async def copy_render(self, row, copy, directory, qa, upload, local):
+        """The copy's artifacts from Fargate (None while it renders), or from this worker when renders are local. After
+        the last failed Fargate attempt the copy is given up: a render here would hold the next episode."""
+        if self.settings.video_render_backend != 'remote':
+            try:
+                return await local()
+            except RenderInProgress:
+                await asyncio.to_thread(self.copies.wait, row, 120, 'render_in_progress', qa)
+                return None
+        if qa.get('render_local'):
+            raise ValueError('every Fargate render attempt failed')
+
+        async def save():
+            await asyncio.to_thread(self.copies.update_qa, row, qa)
+
+        async def wait(seconds, reason):
+            await asyncio.to_thread(self.copies.wait, row, seconds, reason, qa)
+
+        return await self.fargate(copy, directory, qa, upload, save, wait)
+
+    async def copy_episode(self, row, job):
+        """The delivered episode for another channel: the same plan, takes and pictures, the channel's opening and
+        closing (its greeting recorded once and kept), its name and mark on screen, its upload copy, and the delivered
+        thumbnail with its bar."""
+        channel, qa = row['channel'], dict(row['qa'] or {})
+        source = job['artifacts']
+        verify_artifacts(source, self.settings.video_artifact_dir)
+        if 'brand' not in qa:
+            # The delivered episode's opening and closing in this channel's lines; none when it went out without them.
+            kept = None
+            if source.get('brand'):
+                try:
+                    kept = {}
+                    for name, request in brand_requests(job, brand_lines(channel)).items():
+                        path, new = await self.brand_line(job, name, request)
+                        if path is None:
+                            await asyncio.to_thread(self.copies.wait, row, 30, 'brand_recording', qa)
+                            return
+                        kept[name] = path.name
+                        if new:
+                            qa['brand_new'] = sorted({*qa.get('brand_new', []), name})
+                except Exception as error:  # noqa: BLE001 - like the episode, the copy then goes without them
+                    kept, qa['brand_skipped'] = None, f'{type(error).__name__}: {error}'[:200]
+            qa['brand'] = kept
+            await asyncio.to_thread(self.copies.update_qa, row, qa)
+        brand = None
+        if qa['brand']:
+            brand = {name: Path(self.settings.video_artifact_dir) / 'brand' / file for name, file in qa['brand'].items()}
+            if not all(path.is_file() for path in brand.values()):
+                brand, qa['brand_skipped'] = None, 'kept lines are gone from this host'
+        plan = plan_class(job).model_validate(job['plan'])
+        takes = await self.takes(job, plan)
+        texts = [r['text'] for _, r in takes] if (job.get('qa') or {}).get('retake') else None
+        copy = {**job, 'channel': channel}
+        directory = self.settings.video_artifact_dir / str(job['id']) / ('copy-' + digest(
+            {'channel': channel, 'source': source['digest'], 'brand': sorted(p.name for p in (brand or {}).values()),
+             'renderer': RENDERER_DIGEST})[:16])
+        directory.mkdir(parents=True, exist_ok=True)
+
+        async def upload():
+            paths = await self.copy_audio(job, takes, source['directory'], directory)
+            await asyncio.to_thread(self.remote().upload_inputs, copy, plan, paths, texts, directory.name, brand)
+
+        async def local():
+            paths = await self.copy_audio(job, takes, source['directory'], directory)
+            return await asyncio.to_thread(self.renderer_for(job).render, copy, plan, directory, paths,
+                                           **({'texts': texts} if texts else {}), **({'brand': brand} if brand else {}))
+
+        artifacts = await self.copy_render(row, copy, directory, qa, upload, local)
+        if artifacts is None:
+            return
+        code = str(artifacts.get('renderer') or 'unknown')
+        qa['render_findings'] = [] if code == RENDERER_DIGEST else [
+            f"Render image code {code[:12]} differs from the worker's {RENDERER_DIGEST[:12]}: rebuild the render image"]
+        artifacts = await asyncio.to_thread(thumbs.rebrand, artifacts, Path(source['directory']) / 'thumbnail.png',
+                                            thumbs.bar_label(job), channel)
+        await asyncio.to_thread(self.copies.deliver, row, job, artifacts, qa)
+
+    async def copy_shorts(self, row, job):
+        """The delivered Shorts for another channel: the same cut, takes and pictures, its name and mark in the top bar
+        and its upload copy."""
+        channel, qa = row['channel'], dict(row['qa'] or {})
+        cut = await asyncio.to_thread(self.shorts.get, job['id'])
+        source = cut['artifacts']
+        verify_artifacts(source, self.settings.video_artifact_dir)
+        plan = ShortsPlan.model_validate(cut['plan'])
+        takes = self.shorts_takes(job, plan, (cut['qa'] or {}).get('retake', ()))
+        texts = [r['text'] for _, r in takes]
+        copy = {**job, 'channel': channel}
+        directory = self.settings.video_artifact_dir / str(job['id']) / ('copy-shorts-' + digest(
+            {'channel': channel, 'source': source['digest'], 'renderer': SHORTS_RENDERER_DIGEST})[:16])
+        directory.mkdir(parents=True, exist_ok=True)
+
+        async def upload():
+            paths = await self.copy_audio(job, takes, source['directory'], directory)
+            await asyncio.to_thread(self.remote().upload_shorts_inputs, copy, plan, job['plan'], paths, texts,
+                                    directory.name)
+
+        async def local():
+            paths = await self.copy_audio(job, takes, source['directory'], directory)
+            renderer = self.shorts_renderer or ShortsRenderer(self.settings)
+            return await asyncio.to_thread(renderer.render, copy, plan, job['plan'], directory, paths, None, texts)
+
+        artifacts = await self.copy_render(row, copy, directory, qa, upload, local)
+        if artifacts is None:
+            return
+        code = str(artifacts.get('renderer') or 'unknown')
+        qa['render_findings'] = [] if code == SHORTS_RENDERER_DIGEST else [
+            f"Render image code {code[:12]} differs from the worker's {SHORTS_RENDERER_DIGEST[:12]}: "
+            "rebuild the render image"]
+        await asyncio.to_thread(self.copies.deliver, row, job, artifacts, qa)
 
     async def shorts_step(self, row, job):
         steps = {'writing': self.shorts_write, 'reviewing': self.shorts_review, 'synthesizing': self.shorts_synthesize,
@@ -1203,36 +1367,46 @@ class VideoRunner:
             return True
         try:
             for name, request in brand_requests(job).items():
-                path = brand_file(self.settings, name, request)
-                if path.is_file():
-                    if not 0.5 <= float(probe(path, self.settings)['format']['duration']) <= 15:
-                        raise BrandUnavailable(f'kept {name} line is not usable speech: raise BRAND_TAKE')
-                    continue
-                key = 'speech-brand-' + brand_name(name, request)
-                kept = await asyncio.to_thread(self.store.brand_receipt, key)
-                if kept and kept['state'] != 'completed':
-                    raise BrandUnavailable(f'earlier recording {kept["state"]}: reconcile {kept["id"]}')
-                if kept is None:
-                    await self.effect(job, key, request, 'brand', lambda request=request: self.speech.submit(**request),
-                                      cost=speech_credits(request['text']))
+                path, new = await self.brand_line(job, name, request)
+                if path is None:
                     await asyncio.to_thread(self.store.update_qa, job, qa)  # a line kept on an earlier tick
                     await asyncio.to_thread(self.store.save, job, 'synthesizing')
                     return False
-                url = await self.speech.completed(kept['receipt']['taskId'])
-                path.parent.mkdir(parents=True, exist_ok=True)
-                partial = path.with_suffix('.partial.mp3')
-                await asyncio.to_thread(download_audio, url, partial)
-                if not 0.5 <= float(probe(partial, self.settings)['format']['duration']) <= 15:
-                    partial.unlink(missing_ok=True)
-                    raise BrandUnavailable(f'recorded {name} line is not usable speech')
-                partial.replace(path)
-                qa['brand_new'] = sorted({*qa.get('brand_new', []), name})
+                if new:
+                    qa['brand_new'] = sorted({*qa.get('brand_new', []), name})
             qa['brand'] = {name: brand_file(self.settings, name, request).name
                            for name, request in brand_requests(job).items()}
         except Exception as error:  # noqa: BLE001 - Runway errors arrive as exception groups; none may hold the episode
             qa['brand'], qa['brand_skipped'] = None, f'{type(error).__name__}: {error}'[:200]
         await asyncio.to_thread(self.store.update_qa, job, qa)
         return True
+
+    async def brand_line(self, job, name, request):
+        """One fixed line's kept file, recording it when missing (receipts of kind 'brand', shared by every episode and
+        copy): (path, True when kept just now), or (None, False) right after its recording was asked for (the caller
+        comes back on a later tick). Raises BrandUnavailable when the line cannot be had."""
+        path = brand_file(self.settings, name, request)
+        if path.is_file():
+            if not 0.5 <= float(probe(path, self.settings)['format']['duration']) <= 15:
+                raise BrandUnavailable(f'kept {name} line is not usable speech: raise BRAND_TAKE')
+            return path, False
+        key = 'speech-brand-' + brand_name(name, request)
+        kept = await asyncio.to_thread(self.store.brand_receipt, key)
+        if kept and kept['state'] != 'completed':
+            raise BrandUnavailable(f'earlier recording {kept["state"]}: reconcile {kept["id"]}')
+        if kept is None:
+            await self.effect(job, key, request, 'brand', lambda: self.speech.submit(**request),
+                              cost=speech_credits(request['text']))
+            return None, False
+        url = await self.speech.completed(kept['receipt']['taskId'])
+        path.parent.mkdir(parents=True, exist_ok=True)
+        partial = path.with_suffix('.partial.mp3')
+        await asyncio.to_thread(download_audio, url, partial)
+        if not 0.5 <= float(probe(partial, self.settings)['format']['duration']) <= 15:
+            partial.unlink(missing_ok=True)
+            raise BrandUnavailable(f'recorded {name} line is not usable speech')
+        partial.replace(path)
+        return path, True
 
     def brand_audio(self, job):
         """{'sting': file, 'endcard': file} this episode was frozen with, while the kept files exist; else None."""

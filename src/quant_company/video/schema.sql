@@ -136,3 +136,12 @@ ALTER TABLE video_publications ADD CONSTRAINT video_publications_matched_by_chec
 -- v7: the thread reply that said each owner decision; an adoption reply carries that lesson's 채택 해제 button
 -- (owner, 2026-10-23).
 ALTER TABLE video_lesson_actions ADD COLUMN IF NOT EXISTS message_id uuid REFERENCES messages(id);
+-- v8: channel copies (owner, 2026-12-09; video/copies.py): each delivered episode and Shorts rendered once more for
+-- another channel (그래서, 오늘장) with only its marks changed, and delivered in the same thread.
+CREATE TABLE IF NOT EXISTS video_copies (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(), job_id uuid NOT NULL REFERENCES video_jobs(id),
+ kind text NOT NULL CHECK(kind IN ('episode','shorts')), channel text NOT NULL, state text NOT NULL DEFAULT 'rendering',
+ qa jsonb NOT NULL DEFAULT '{}'::jsonb, artifacts jsonb, error text, delivery_message_id uuid REFERENCES messages(id),
+ lease_until timestamptz, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(),
+ UNIQUE(job_id, kind, channel)
+);

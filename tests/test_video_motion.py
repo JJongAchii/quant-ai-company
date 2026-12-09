@@ -1190,6 +1190,7 @@ def test_the_renderer_digest_covers_the_template_and_changes_with_it(tmp_path):
     copy = tmp_path / 'video'
     shutil.copytree(package / 'design', copy / 'design')
     shutil.copy2(package / 'motion.py', copy / 'motion.py')
+    shutil.copy2(package / 'channels.py', copy / 'channels.py')
     assert renderer_digest(copy) == RENDERER_DIGEST
     (copy / 'design' / 'cards.js').write_text((copy / 'design' / 'cards.js').read_text() + '\n// changed')
     assert renderer_digest(copy) != RENDERER_DIGEST

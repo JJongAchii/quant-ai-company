@@ -86,6 +86,9 @@ class Settings(BaseSettings):
     video_publish_enabled: bool = False
     # A vertical Shorts cut of every delivered episode (owner, 2026-10-19; video/shorts.py).
     video_shorts_enabled: bool = False
+    # Another channel that gets a copy of every delivered episode and Shorts with only its marks changed (owner,
+    # 2026-12-09: 그래서, 오늘장 = 'sotodaysmarket'; video/channels.py, video/copies.py). Empty: no copies.
+    video_copy_channel: Literal['', 'sotodaysmarket'] = ''
     video_artifact_dir: Path = Path("/var/lib/quant-company/video")
     video_credentials_dir: Path = Path("/run/secrets/video")
     video_youtube_channel_id: str = ""

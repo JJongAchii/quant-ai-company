@@ -25,6 +25,7 @@ from typing import Literal
 from pydantic import Field, model_validator
 
 from ..contracts import StrictModel
+from . import channels
 from .contracts import claim_catalog, digest, prompt_claims
 from .episode import (
     CLAUSE,
@@ -588,15 +589,21 @@ def shorts_violations(plan, source, episode, issues):
 
 def upload_text(plan, job, credits, episode=None):
     """The Shorts upload copy; episode: the delivered EpisodePlan as JSON, whose tags the Shorts takes as they are
-    (owner, 2026-11-09), in the episode's upload.txt order (upload.compose)."""
+    (owner, 2026-11-09), in the episode's upload.txt order (upload.compose). A copy for another channel
+    (job['channel']) names that channel's series and tags."""
+    marks = channels.of(job)
+    base_tags, fixed_tags = marks['base_tags'], marks['fixed_tags']
+    own = () if base_tags == BASE_TAGS else (*FIXED_TAGS, *fixed_tags)
     day = str(job['source']['day'])
     edition = EDITION_WORDS.get(job['source'].get('edition_kind'), '')
     sources = ('[사진 출처]\n' + '\n'.join(credits) + '\n\n') if credits else ''
     copied = ((episode or {}).get('upload') or {}).get('tags')
-    tags = f"[태그]\n{', '.join(list(dict.fromkeys(copied)) + list(FIXED_TAGS))}\n\n" if copied else ''
+    tags = (f"[태그]\n{', '.join(list(dict.fromkeys(t for t in copied if t not in own)) + list(fixed_tags))}\n\n"
+            if copied else '')
     return (f"[제목]\n{plan.title}\n\n[설명]\n{plan.description}\n"
             "📩 구독자 전용 · 매일 아침·마감 증시 리포트 메일 신청은 채널 프로필 링크에서\n\n"
-            f"본편: {int(day[5:7])}월 {int(day[8:10])}일 {edition} 브리핑 · {SERIES}\n\n{sources}#Shorts {' '.join(BASE_TAGS)}\n\n"
+            f"본편: {int(day[5:7])}월 {int(day[8:10])}일 {edition} 브리핑 · {marks['series']}\n\n{sources}"
+            f"#Shorts {' '.join(base_tags)}\n\n"
             f"{tags}[고정 댓글]\n{plan.hook.question} 여러분은 어떻게 보세요? 댓글로 남겨 주세요.\n\n"
             "[업로드 메모]\nYouTube Studio에서 이 Shorts의 '관련 동영상'을 같은 날 본편으로 지정해 주세요. "
             "[고정 댓글]을 달고 고정해 주세요.\n")
@@ -659,12 +666,24 @@ class ShortsRenderer:
         finally:
             os.close(lock)
 
-    def _page(self, directory):
+    def _page(self, directory, job=None):
         page = directory / 'page'
         shutil.copytree(files('quant_company.video').joinpath('shorts_design'), page, dirs_exist_ok=True)
         design = files('quant_company.video').joinpath('design')
         shutil.copytree(design.joinpath('fonts'), page / 'fonts', dirs_exist_ok=True)
         shutil.copy2(design.joinpath('logo_mark.png'), page / 'logo_mark.png')
+        marks = channels.of(job)
+        if marks is not channels.CHANNELS[channels.MAIN]:
+            # A copy for another channel (video/channels.py): its logo and name in the top bar, the logo in its own
+            # colours on a yellow screen (a round mark would turn into a black disc).
+            shutil.copy2(design.joinpath(marks['logo']), page / marks['logo'])
+            html = (page / 'index.html').read_text()
+            bar = '<div id="top"><img src="logo_mark.png" alt="">뭐든story<span id="badge">'
+            if html.count(bar) != 1:
+                raise ValueError('Shorts page top bar changed: the channel copy cannot name its channel')
+            html = html.replace(bar, f'<div id="top"><img class="own" src="{marks["logo"]}" alt="">{marks["name"]}'
+                                     '<span id="badge">')
+            (page / 'index.html').write_text(html.replace('</style>', 'body.yellow #top img.own{filter:none}</style>', 1))
         (page / 'img').mkdir(exist_ok=True)
         return page
 
@@ -729,7 +748,7 @@ class ShortsRenderer:
         written."""
         directory = Path(directory)
         directory.mkdir(parents=True, exist_ok=True)
-        page = self._page(directory)
+        page = self._page(directory, job)
         issues = lineup(job['source'], episode)
         scenes = self.scenes(job, plan, issues)
         pictures, findings = self._pictures(job, plan, episode, scenes, page, issues)

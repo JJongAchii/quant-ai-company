@@ -48,6 +48,11 @@ async def deliver(outbox, row, token):
         from .shorts_store import names as shorts_names
 
         store, listed = ShortsStore(outbox.company), shorts_names
+    elif row.get('message_kind') == 'video_copy':
+        from .copies import CopyStore
+
+        # Another channel's copy of the episode or the Shorts (video/copies.py), named with the channel's tag.
+        store, listed = CopyStore(outbox.company), CopyStore.listed
     else:
         store, listed = VideoStore(outbox.company), names
     job = await asyncio.to_thread(store.delivery_job, row['id'])
