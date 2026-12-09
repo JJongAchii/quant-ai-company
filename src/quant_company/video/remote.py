@@ -117,7 +117,8 @@ class RemoteRender:
         # episode file it is given directly as generated, so none is given that way.
         pictures = {k: v for k, v in made.items() if v.get('file')}
         frozen = {'id': str(job['id']), 'source': job['source'], 'policy': job['policy'],
-                  'illustrations': {k: v for k, v in made.items() if k not in pictures}}
+                  'illustrations': {k: v for k, v in made.items() if k not in pictures},
+                  **({'channel': job['channel']} if job.get('channel') else {})}  # a channel copy (video/copies.py)
         raw_plan = plan.model_dump(mode='json')
         extra = {}
         for item in raw_plan.get('illustrations', []):
@@ -188,7 +189,8 @@ class RemoteRender:
             return False  # the same render key always has the same inputs
         made = (job.get('qa') or {}).get('illustrations') or {}
         folder = Path(self.settings.video_artifact_dir) / str(job['id']) / 'illustrations'
-        frozen = {'id': str(job['id']), 'source': job['source'], 'policy': job['policy'], 'illustrations': made}
+        frozen = {'id': str(job['id']), 'source': job['source'], 'policy': job['policy'], 'illustrations': made,
+                  **({'channel': job['channel']} if job.get('channel') else {})}  # a channel copy (video/copies.py)
         storage.put(base + 'job.json', json.dumps(frozen, ensure_ascii=False, default=str).encode())
         storage.put(base + 'shorts.json', plan.model_dump_json().encode())
         storage.put(base + 'episode.json', json.dumps(episode, ensure_ascii=False).encode())

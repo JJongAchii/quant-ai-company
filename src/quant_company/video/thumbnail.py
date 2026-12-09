@@ -406,8 +406,9 @@ def page(design):
             '</style><style>' + design.css + '</style><div id="canvas">' + design.html + '</div></html>')
 
 
-def bar_page(label):
-    """뭐든story's bar on its own page, drawn apart from the design: the template thumbnail's .bar."""
+def bar_page(label, name='뭐든story', mark=MARK):
+    """The channel's bar on its own page, drawn apart from the design: the template thumbnail's .bar (뭐든story's, or a
+    copy's channel name and mark: rebrand)."""
     from html import escape
 
     return ('<!doctype html><html lang="ko"><meta charset="utf-8"><style>' + faces() +
@@ -415,7 +416,7 @@ def bar_page(label):
             "body{background:#00112E;border-top:3px solid #FDC749;display:flex;align-items:center;padding:0 56px;gap:16px;"
             "font-family:P,sans-serif;font-size:34px;font-weight:800;color:#FCF1DB;word-break:keep-all}"
             "img{height:58px}span{color:#FDC749;font-weight:700;font-size:30px}"
-            f'</style><img src="{MARK}">뭐든story<span>{escape(label)}</span></html>')
+            f'</style><img src="{mark}">{escape(name)}<span>{escape(label)}</span></html>')
 
 
 def strip(path):
@@ -538,6 +539,58 @@ def draw(design, offered, folder, name, label=''):
     strip(out)
     texts, problems = measure_problems(measured['texts'], measured['generated'], measured['shape'])
     return {'file': str(out), 'sha256': checksum(out), 'texts': texts, 'problems': problems}
+
+
+def rebrand(artifacts, source, label, channel):
+    """A copy's manifest with the delivered thumbnail in place of its own, another channel's bar painted over
+    뭐든story's (video/copies.py): the same designed or template picture, the channel's logo and name on the bar, and
+    the progress strip over it again."""
+    from PIL import Image
+    from playwright.sync_api import sync_playwright
+
+    from .channels import CHANNELS
+    from .contracts import digest
+    from .render import checksum
+
+    marks, out = CHANNELS[channel], Path(artifacts['directory']) / 'thumbnail.png'
+    work = out.parent / 'bar-page'
+    shutil.rmtree(work, ignore_errors=True)
+    (work / 'fonts').mkdir(parents=True)
+    design_dir = files('quant_company.video') / 'design'
+    for weights in FONTS.values():
+        for font in weights.values():
+            (work / 'fonts' / f'{font}.woff2').write_bytes((design_dir / 'fonts' / f'{font}.woff2').read_bytes())
+    (work / marks['logo']).write_bytes((design_dir / marks['logo']).read_bytes())
+    (work / 'bar.html').write_text(bar_page(label, marks['name'], marks['logo']))
+    bar = work / 'bar.png'
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(args=os.environ.get('VIDEO_CHROMIUM_ARGS', '').split())
+        try:
+            tab = browser.new_context(viewport={'width': WIDTH, 'height': BAR}, java_script_enabled=False).new_page()
+            prefix = work.resolve().as_uri() + '/'
+            tab.route('**/*', lambda route: route.continue_() if route.request.url.startswith(prefix) else route.abort())
+            tab.goto(prefix + 'bar.html')
+            tab.evaluate('document.fonts.ready.then(() => true)')
+            tab.screenshot(path=str(bar))
+        finally:
+            browser.close()
+    with Image.open(source) as opened, Image.open(bar) as drawn:
+        image = opened.convert('RGB')
+        if image.size != (WIDTH, HEIGHT):
+            raise ValueError(f'Thumbnail is {image.size[0]}x{image.size[1]}, not {WIDTH}x{HEIGHT}')
+        image.paste(drawn.convert('RGB'), (0, HEIGHT - BAR))
+    partial = out.with_suffix('.partial.png')
+    image.save(partial)
+    strip(partial)
+    partial.replace(out)
+    shutil.rmtree(work, ignore_errors=True)
+    manifest = {k: v for k, v in artifacts.items() if k != 'digest'}
+    manifest['files'] = {**manifest['files'], 'thumbnail.png': checksum(out)}
+    # The copy's own template thumbnail is not what goes out: its check does not apply.
+    manifest['findings'] = [f for f in manifest.get('findings', []) if f != TEMPLATE_FINDING]
+    manifest['digest'] = digest(manifest)
+    (out.parent / 'manifest.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2))
+    return manifest
 
 
 def final(attempt, note=()):

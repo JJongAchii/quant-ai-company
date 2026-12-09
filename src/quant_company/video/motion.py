@@ -18,6 +18,7 @@ from importlib.resources import files
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from . import channels
 from .body import references as body_references
 from .contracts import digest
 from .illustrations import GENERATED, library_entries
@@ -45,9 +46,9 @@ MIN_SCENE = {'map': 11.0, 'flow': 5.5, 'cold_open': 6.0, 'summary3': 6.0, 'count
 CHAPTER_TITLES = {'': '오프닝', '요약': '오늘 꼭 알아야 할 세 가지', '시장': '시장 한눈에', '핵심 이슈': '핵심 이슈',
                   '함께 볼 이슈': '함께 볼 이슈', '일정': '일정과 확인할 신호'}
 WEEKDAYS = '월화수목금토일'
-# The channel's name and mark in the fixed top bar, the opening and the closing. From 2026-11-04 the briefings had
-# their own channel, '그래서, 오늘장'; the owner brought them back to 뭐든story on 2026-11-10, with its logo.
-CHANNEL = {'name': '뭐든story', 'logo': 'logo_mark.png'}
+# The channel's name and mark in the fixed top bar, the opening and the closing (video/channels.py: 뭐든story, and
+# since 2026-12-09 a copy of every episode for 그래서, 오늘장 with its own).
+CHANNEL = {k: channels.CHANNELS[channels.MAIN][k] for k in ('name', 'logo')}
 # Caption box height above which a cue took three lines: two 40px lines at line-height 1.35, plus slack.
 CAPTION_TWO_LINES = 2 * 40 * 1.35 + 20
 # Edition label in the fixed top bar (spec §14): the source edition decides it, never the model.
@@ -61,22 +62,17 @@ ARROWED = {'cold_open': ('stats', 'value', 'big_dir'), 'market_board': ('tiles',
 SIGNS = {'up': '▲', 'dn': '▼'}
 LEAD_SIGN, TRAIL_SIGN = re.compile(r'^\s*([▲▼])\s*'), re.compile(r'\s*([▲▼])\s*$')
 
-# The channel's fixed opening and closing (owner, 2026-10-19): the same line, voice and picture in every episode. They
-# are not part of the written plan; the renderer adds them around it. 'say' is what the speech model reads ('story' in
-# Korean letters, so it is not read as English), 'show' is the caption. Back on 뭐든story (owner, 2026-11-10), the
-# opening is its greeting again, with the series under the name.
-BRAND = {'sting': {'say': '안녕하세요, 뭐든 스토리입니다.', 'show': '안녕하세요, 뭐든story입니다.', 'lead': 0.25, 'tail': 0.45,
-                   'min': 2.0, 'data': {'title': CHANNEL['name'], 'series': '오늘의 증시story'}},
-         'endcard': {'say': '오늘 영상이 도움이 되셨다면 구독과 좋아요, 알림 설정 부탁드려요.',
-                     'show': '오늘 영상이 도움이 되셨다면 구독과 좋아요, 알림 설정 부탁드려요.', 'lead': 0.3, 'tail': 1.0,
-                     'min': 4.5, 'data': {'title': CHANNEL['name']}}}
+# 뭐든story's fixed opening and closing (channels.brand_lines): its greeting with the series under the name, and the
+# subscribe request. A copy for another channel renders that channel's (job['channel']).
+BRAND = channels.brand_lines()
 
 
 def renderer_digest(root):
-    """SHA-256 over the code that turns a plan into frames: motion.py and every design file, by relative path."""
+    """SHA-256 over the code that turns a plan into frames: motion.py, the channels' marks (channels.py) and every design
+    file, by relative path."""
     root = Path(root)
     code = hashlib.sha256()
-    for path in sorted([root / 'motion.py', *(p for p in (root / 'design').rglob('*') if p.is_file())]):
+    for path in sorted([root / 'motion.py', root / 'channels.py', *(p for p in (root / 'design').rglob('*') if p.is_file())]):
         code.update(str(path.relative_to(root)).encode() + b'\0' + path.read_bytes())
     return code.hexdigest()
 
@@ -314,9 +310,10 @@ def render_range(page, start, end, out, ffmpeg):
     return str(out)
 
 
-def brand_scene(name, audio, duration, start, chapter):
-    """A fixed opening or closing scene: no alignment (its line never changes), the caption timed over the speech."""
-    line = BRAND[name]
+def brand_scene(name, audio, duration, start, chapter, lines=None):
+    """A fixed opening or closing scene: no alignment (its line never changes), the caption timed over the speech.
+    lines: the channel's (channels.brand_lines), 뭐든story's by default."""
+    line = (lines or BRAND)[name]
     length = max(line['lead'] + duration + line['tail'], line['min'])
     tokens = line['show'].split()
     words = [(w, duration * i / len(tokens)) for i, w in enumerate(tokens)]
@@ -422,10 +419,11 @@ class MotionRenderer:
         t, changes, prev, alignment, all_captions, heard, misheard = 0.0, [], None, [], [], [], {}
         texts = texts or [spoken(scene['narration']) for scene in scenes]
         opening = closing = None
+        lines, channel = channels.brand_lines(channels.key_of(job)), channels.of(job)
         if brand:
             # The opening shares the first chapter, so chapters still start at 00:00 and no wipe runs into the question.
             opening, cues = brand_scene('sting', brand['sting'], float(probe(brand['sting'], self.settings)['format']['duration']),
-                                        t, scenes[0]['chapter'])
+                                        t, scenes[0]['chapter'], lines)
             all_captions += cues
             t, prev = opening['t1'], opening['chapter']
         for number, (scene, audio, said) in enumerate(zip(scenes, audio_paths, texts, strict=True)):
@@ -458,7 +456,7 @@ class MotionRenderer:
         if brand:
             # The closing stays in the last chapter: it opens no chapter of its own in the description.
             closing, cues = brand_scene('endcard', brand['endcard'],
-                                        float(probe(brand['endcard'], self.settings)['format']['duration']), t, prev)
+                                        float(probe(brand['endcard'], self.settings)['format']['duration']), t, prev, lines)
             all_captions += cues
             t = closing['t1']
         scenes = [s for s in (opening, *scenes, closing) if s]
@@ -475,7 +473,7 @@ class MotionRenderer:
         for item in ticker['items']:
             item['value'] = ticker_number(item['value'])
         ep = {'date_label': f"{day:%m.%d} {WEEKDAYS[day.weekday()]}", 'asof': '',
-              'sample_mark': sample, 'brand_name': CHANNEL['name'], 'logo': CHANNEL['logo'],
+              'sample_mark': sample, 'brand_name': channel['name'], 'logo': channel['logo'],
               'brand_label': EDITIONS.get(job['source'].get('edition_kind', 'am'), EDITIONS['am']), 'chapter_names': chapter_names(scenes),
               'ticker': ticker, 'scenes': scenes, 'total': total, 'changes': changes,
               'captions': all_captions}
@@ -646,7 +644,8 @@ class MotionRenderer:
         copy = compose_upload(plan.upload, day_of(job['source']['day']), cutoff_of(job['source']['cutoff']),
                               job['source'].get('edition_kind', 'am'),
                               [(c['start'], plan.thumbnail if i == 0 else c['title']) for i, c in enumerate(chapters)],
-                              refs, self.settings.video_playlist_url, strict=False)
+                              refs, channels.of(job)['playlist'] or self.settings.video_playlist_url, strict=False,
+                              channel=channels.key_of(job))
         findings = [*findings, *copy.pop('findings', [])]
         # The signup lines go on after the copy checks, in the copy YouTube is given too, while it fits the limit.
         description = SIGNUP_LEAD + copy['description']
