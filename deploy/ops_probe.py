@@ -41,6 +41,7 @@ SLACK_ID = re.compile(r'[CDGUW][A-Z0-9]{2,30}')
 RELEASE_STATUS = STATE / 'release-status.json'
 CURRENT_RELEASE = Path('/opt/quant-company/current')  # release.py activate points it at the running release
 CLAUDE_AUTH = STATE / 'claude/auth'  # the isolated subscription login of claude-runtime (docs/claude-runtime.md)
+MEDIA_AUTH = STATE / 'media-auth'  # the video worker's Runway and YouTube logins (deploy/video.compose.yaml)
 SYNTHETIC = STATE / 'ops/synthetic-incident.json'
 SYNTHETIC_FOR = timedelta(minutes=3)  # longer than two watch ticks, so the minutely timer does not erase the test
 COMMIT = re.compile(r'[0-9a-f]{7,40}')
@@ -222,6 +223,26 @@ def claude_login(auth=CLAUDE_AUTH):
     return {'logged_in': bool(login.get('accessToken') or login.get('refreshToken')), 'refresh_expires_at': expires}
 
 
+def runway_login(auth=MEDIA_AUTH):
+    """Whether the video worker holds a Runway login and when it lapses. Runway grants a 30-day token, and its refresh
+    token did not extend it: the logins of 2026-10-10 and 11-10 both lapsed 30 days on and held the next morning's
+    episode. The token file is written at the login, so the lapse is its write time plus expires_in. No token is read
+    into the result. None: no video worker logins on this host."""
+    if not auth.is_dir():
+        return None
+    path = auth / 'runway-tokens.json'
+    try:
+        written, value = path.stat().st_mtime, json.loads(path.read_text())
+    except FileNotFoundError:
+        return {'logged_in': False, 'expires_at': None}
+    if not isinstance(value, dict):
+        raise ValueError('Unexpected Runway token shape')
+    life = value.get('expires_in')
+    expires = (datetime.fromtimestamp(int(written) + life, UTC).isoformat()
+               if isinstance(life, int) and not isinstance(life, bool) and life > 0 else None)
+    return {'logged_in': bool(value.get('access_token')), 'expires_at': expires}
+
+
 def claude_api(path=STATE / 'claude/jobs/.api/status.json'):
     """The Claude API credit lane's status file (written by claude-runtime, never holds the key); None when absent."""
     try:
@@ -348,6 +369,10 @@ def snapshot(now=None, *, synthetic=False):
         value['claude_login'] = claude_login()
     except (OSError, ValueError) as error:
         value['probe_errors'].append('claude:' + type(error).__name__)
+    try:
+        value['runway_login'] = runway_login()
+    except (OSError, ValueError) as error:
+        value['probe_errors'].append('runway:' + type(error).__name__)
     try:
         value['claude_api'] = claude_api()
     except (OSError, ValueError) as error:

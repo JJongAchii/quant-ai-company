@@ -48,10 +48,17 @@ RELEASE_BEHIND = timedelta(hours=24)
 RELEASE_PAUSED = timedelta(hours=2)  # RELEASE_AUTO_ENABLED=paused while an operator releases by hand
 # The claude-runtime login lapses at its refresh expiry (2026-10-19 00:01 KST); the owner renews it in a terminal on the
 # host, never through Slack. Announced a week ahead, again with a mention two days ahead, and when it has lapsed.
-CLAUDE_LOGIN_AHEAD = (("7d", timedelta(days=7), "warning"), ("2d", timedelta(days=2), "critical"))
+LOGIN_AHEAD = (("7d", timedelta(days=7), "warning"), ("2d", timedelta(days=2), "critical"))
 CLAUDE_LOGIN = ("Mac 터미널: ssh -t -i ~/.ssh/quant-company-lightsail-rsa ubuntu@15.165.137.122 "
                 "sudo bash /opt/quant-company/current/deploy/claude-login.sh")
 CLAUDE_CODE = "로그인 코드는 그 터미널에만 입력합니다(Slack·채팅에 붙이지 않음)."
+# The video worker's Runway login (episode speech) lapses 30 days after it was made; on 2026-11-10 and 12-10 the
+# morning episode blocked as runway_unavailable before anyone knew. Same advance notices as the Claude login.
+RUNWAY_LOGIN = ("Mac 터미널: ssh -t -i ~/.ssh/quant-company-lightsail-rsa -L 8766:127.0.0.1:8766 ubuntu@15.165.137.122 "
+                "sudo bash /opt/quant-company/current/deploy/runway-login.sh")
+RUNWAY_OPEN = "터미널에 나온 주소를 5분 안에 브라우저에서 열고 회사 Runway 계정으로 승인합니다."
+RUNWAY_BLOCKED = ("Runway 로그인이 만료됐거나 Runway가 응답하지 않아 음성을 만들지 못했습니다(유료 API로 바꾸지 않음). "
+                  "아래 한 줄로 다시 로그인하면 멈춘 영상이 자동으로 다시 시작합니다.", RUNWAY_LOGIN, RUNWAY_OPEN)
 log = logging.getLogger(__name__)
 
 
@@ -146,7 +153,8 @@ def host_findings(row, now, since=None, paused=None):
                                  f"마지막 종료 {unit.get('exited_at') or '미상'}"))
     for error in snapshot.get("probe_errors") or []:
         found.append(finding("probe:" + error.split(":")[0], "condition", "warning", "호스트 수집 일부 실패", error))
-    return (found + claude_login_findings(snapshot.get("claude_login"), now) + claude_api_findings(snapshot.get("claude_api"), now)
+    return (found + claude_login_findings(snapshot.get("claude_login"), now)
+            + runway_login_findings(snapshot.get("runway_login"), now) + claude_api_findings(snapshot.get("claude_api"), now)
             + claude_subscription_findings(snapshot.get("claude_subscription"), now)
             + release_findings(snapshot.get("release"), now, paused))
 
@@ -175,22 +183,37 @@ def claude_login_findings(login, now):
     """deploy/ops_probe.claude_login; a lapsed login keeps the advance notices open until it is renewed."""
     if not login:
         return []
-    expiry = stamp(login.get("refresh_expires_at"))
-    lapsed = not login.get("logged_in") or bool(expiry and expiry <= now)
+    return login_findings("claude_login", "Claude", stamp(login.get("refresh_expires_at")), login.get("logged_in"), now,
+                          "영상 대본·검수가 멈추지 않습니다.",
+                          "영상 대본·검수와 정기 검토가 로그인을 기다립니다. 다시 로그인하면 기다리던 영상이 자동으로 이어집니다.",
+                          CLAUDE_LOGIN, CLAUDE_CODE)
+
+
+def runway_login_findings(login, now):
+    """deploy/ops_probe.runway_login; without it an episode reaches its speech step and blocks as runway_unavailable."""
+    if not login:
+        return []
+    return login_findings("runway_login", "Runway", stamp(login.get("expires_at")), login.get("logged_in"), now,
+                          "영상 음성 만들기가 멈추지 않습니다.",
+                          "영상 음성을 만들 수 없어 영상이 음성 단계에서 멈춥니다. 다시 로그인하면 멈춘 영상이 자동으로 다시 시작합니다.",
+                          RUNWAY_LOGIN, RUNWAY_OPEN)
+
+
+def login_findings(prefix, label, expiry, logged_in, now, kept, waiting, *how):
+    """A week's notice, a mention two days ahead and a lapse alert; a lapsed login keeps all three open until renewed."""
+    lapsed = not logged_in or bool(expiry and expiry <= now)
     left = expiry - now if expiry else None
     if lapsed:
-        title = "Claude 로그인 만료됨"
+        title = f"{label} 로그인 만료됨"
     elif left and left < timedelta(days=2):
-        title = f"Claude 로그인 {round(left.total_seconds() / 3600)}시간 뒤 만료"
+        title = f"{label} 로그인 {round(left.total_seconds() / 3600)}시간 뒤 만료"
     else:
-        title = f"Claude 로그인 {round(left.total_seconds() / 86400) if left else '?'}일 뒤 만료"
-    until = f"만료 {kst(expiry, True)} KST. 그 전에 다시 로그인하면 영상 대본·검수가 멈추지 않습니다." if expiry else ""
-    found = [finding("claude_login:" + name, "condition", severity, title, *filter(None, [until]), CLAUDE_LOGIN, CLAUDE_CODE)
-             for name, ahead, severity in CLAUDE_LOGIN_AHEAD if lapsed or (left is not None and left <= ahead)]
+        title = f"{label} 로그인 {round(left.total_seconds() / 86400) if left else '?'}일 뒤 만료"
+    until = f"만료 {kst(expiry, True)} KST. 그 전에 다시 로그인하면 {kept}" if expiry else ""
+    found = [finding(f"{prefix}:{name}", "condition", severity, title, *filter(None, [until]), *how)
+             for name, ahead, severity in LOGIN_AHEAD if lapsed or (left is not None and left <= ahead)]
     if lapsed:
-        found.append(finding("claude_login:lapsed", "condition", "critical", "Claude 로그인 풀림",
-                             "영상 대본·검수와 정기 검토가 로그인을 기다립니다. 다시 로그인하면 기다리던 영상이 자동으로 이어집니다.",
-                             CLAUDE_LOGIN, CLAUDE_CODE))
+        found.append(finding(f"{prefix}:lapsed", "condition", "critical", f"{label} 로그인 풀림", waiting, *how))
     return found
 
 
@@ -323,7 +346,8 @@ def database_findings(conn, now):
                              f"{edition_name(str(row['day']), row['kind'])} 영상 v{row['version']} "
                              + ("게시 마감 지남" if late else row["state"]),
                              f"게시 마감 {kst(row['publish_deadline'])} KST · 상태 {row['state']}",
-                             *([f"사유: {row['error'][:200]}"] if row["error"] else [])))
+                             *([f"사유: {row['error'][:200]}"] if row["error"] else []),
+                             *(RUNWAY_BLOCKED if row["error"] == "runway_unavailable" else ())))
     for row in conn.execute("""SELECT o.status,COALESCE(o.error,'') AS error,count(*) AS n,
             array_agg(DISTINCT m.kind) AS kinds FROM outbox o JOIN messages m ON m.id=o.id
             WHERE o.status IN ('uncertain','blocked') AND o.created_at>now()-interval '6 hours'
