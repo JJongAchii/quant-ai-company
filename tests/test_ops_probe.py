@@ -2,6 +2,7 @@
 
 import importlib.util
 import json
+import os
 import urllib.error
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -237,6 +238,31 @@ def test_the_claude_login_keeps_only_whether_it_is_logged_in_and_its_expiry(tmp_
     (auth / ".credentials.json").write_text("[]")
     with pytest.raises(ValueError):
         probe.claude_login(auth)
+
+
+def test_the_runway_login_lapses_30_days_after_its_token_file_was_written(tmp_path):
+    # 2026-12-10 08:32 KST: the 11-10 login had lapsed and the AM episode blocked at its speech step unannounced.
+    auth = tmp_path / "media-auth"
+    assert probe.runway_login(auth) is None  # no video worker logins on this host
+    auth.mkdir()
+    (auth / "youtube-tokens.json").write_text("{}")
+    assert probe.runway_login(auth) == {"logged_in": False, "expires_at": None}
+    path = auth / "runway-tokens.json"
+    path.write_text(json.dumps({"access_token": "rw-secret", "token_type": "Bearer", "expires_in": 2591999,
+                                "refresh_token": None, "scope": "openid api:read_write"}))
+    written = datetime(2026, 12, 10, 0, 53, 23, tzinfo=UTC).timestamp()
+    os.utime(path, (written, written))
+    value = probe.runway_login(auth)
+    assert value == {"logged_in": True, "expires_at": "2027-01-09T00:53:22+00:00"}
+    assert "secret" not in json.dumps(value)
+    path.write_text(json.dumps({"access_token": "", "expires_in": None}))
+    assert probe.runway_login(auth) == {"logged_in": False, "expires_at": None}
+    path.write_text("[]")
+    with pytest.raises(ValueError):
+        probe.runway_login(auth)
+    path.write_text("{")
+    with pytest.raises(ValueError):
+        probe.runway_login(auth)
 
 
 def test_probe_reads_the_lane_status_and_tolerates_absence(tmp_path):

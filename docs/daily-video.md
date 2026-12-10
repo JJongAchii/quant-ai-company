@@ -486,9 +486,22 @@ docker compose -f deploy/compose.yaml -f deploy/video.compose.yaml exec video-wo
 ```
 
 출력된 URL을 노트북 브라우저에서 열어 기존 Runway 계정으로 승인한다. 토큰은 `media-auth/runway-*.json`(0600)에만 저장된다.
-만료·폐기되면 같은 명령으로 다시 로그인한다(이때 작업은 `runway_unavailable`로 멈춰 있고 스레드 알림이 온다).
+
+**다시 로그인(30일마다, 소유자).** Runway 로그인은 한 일로부터 30일 뒤 풀린다. 함께 받은 갱신 토큰으로도 늘어나지 않았다
+(10-10·11-10 로그인이 모두 30일 뒤 풀려 다음 날 아침 회차가 음성 단계에서 `runway_unavailable`로 멈춤, 11-10·12-10).
+호스트 점검(`deploy/ops_probe.py`)이 토큰 파일이 쓰인 시각 + `expires_in`으로 만료 시각을 계산하고, #ops-alerts가 7일 전,
+2일 전(사장님 태그), 풀린 뒤에 알린다. 회차가 `runway_unavailable`로 멈추면 그 알림에도 아래 한 줄이 붙는다.
+
+```sh
+ssh -t -i ~/.ssh/quant-company-lightsail-rsa -L 8766:127.0.0.1:8766 ubuntu@15.165.137.122 \
+  sudo bash /opt/quant-company/current/deploy/runway-login.sh      # status: 만료 시각만 출력
+```
+
+스크립트는 예전 로그인 파일을 `.old-<시각>`으로 옮긴 뒤 새로 로그인하고(실패하면 되돌림), 지난 24시간 안에
+`runway_unavailable`로 멈춘 회차를 `video retry`로 다시 시작한다. 토큰은 출력하지 않는다.
 브라우저가 `invalid client_id`를 보이면 Runway가 예전 앱 등록을 지운 것이다. `runway-client.json`과 `runway-tokens.json`을
 지우지 말고 이름을 바꿔 두면 다음 로그인이 앱을 새로 등록한다(2026-11-10, 10월 10일 등록이 한 달 만에 거절됨).
+`runway-login.sh`는 매번 이렇게 한다.
 로그인 뒤 `video retry`(멈춘 회차)나 `video reconcile`(`uncertain` 회차)은 그 회차 자신의 미확인 요청만 기다리고, 옆에서 만드는
 Shorts의 요청(`shorts-*`)은 기다리지 않는다. Shorts는 본편이 제작 중이거나 전달된 뒤에만 다음 단계로 가므로, 기다리면 둘 다
 멈춘다(2026-11-10 아침 회차).

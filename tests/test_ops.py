@@ -477,6 +477,44 @@ async def test_the_claude_login_is_announced_a_week_and_two_days_ahead_and_when_
     assert watch.tick()["findings"] == []  # a host without Claude has nothing to renew
 
 
+async def test_the_runway_login_is_announced_ahead_and_a_speech_block_says_how_to_log_in(ops, credentials):
+    # 2026-12-10: the 11-10 Runway login lapsed after 30 days; the AM episode blocked as runway_unavailable at 09:47 and
+    # the alert named only the code, so the owner had to ask what was wrong.
+    watch, (box, calls) = OpsWatch(ops), sender(ops, credentials)
+
+    def login(days, logged_in=True):
+        snapshot(ops, runway_login={"logged_in": logged_in, "expires_at": (now() + timedelta(days=days)).isoformat()})
+        return watch.tick()["findings"]
+
+    assert login(20) == []
+    assert login(6) == ["runway_login:7d"]
+    watch.tick()
+    assert sorted(login(1.5)) == ["runway_login:2d", "runway_login:7d"]
+    await drain(box)
+    week, soon = calls
+    assert week["text"].startswith("🟠 *Runway 로그인 6일 뒤 만료*") and "runway-login.sh" in week["text"]
+    assert "-L 8766:127.0.0.1:8766" in week["text"] and "음성" in week["text"]
+    assert soon["text"].startswith("<@UHUMAN>\n🔴 *Runway 로그인 36시간 뒤 만료*")
+    assert sorted(login(-0.1)) == ["runway_login:2d", "runway_login:7d", "runway_login:lapsed"]
+    snapshot(ops, runway_login={"logged_in": False, "expires_at": None})
+    assert sorted(watch.tick()["findings"]) == ["runway_login:2d", "runway_login:7d", "runway_login:lapsed"]
+    await drain(box)
+    assert calls[-1]["text"].startswith("<@UHUMAN>\n🔴 *Runway 로그인 풀림*") and "자동으로 다시 시작" in calls[-1]["text"]
+    login(29)
+    assert login(29) == []
+
+    held = edition(ops)
+    video(ops, held, state="blocked", error="runway_unavailable", deadline=now() + timedelta(minutes=30))
+    video(ops, edition(ops, kind="pm"), state="blocked", error="runway_balance")
+    found = watch.tick()["findings"]
+    assert sorted(key.split(":")[-1] for key in found) == ["blocked", "blocked"]
+    await drain(box)
+    texts = [call["text"] for call in calls[-2:]]
+    speech = next(text for text in texts if "runway_unavailable" in text)
+    assert "runway-login.sh" in speech and "자동으로 다시 시작" in speech
+    assert "runway-login.sh" not in next(text for text in texts if "runway_balance" in text)
+
+
 def api_status(**fields):
     return {"state": "on", "enabled": True, "spent_31d_usd": 12.5, "calls_31d": {"api_first": 3},
             "last_fallback_at": None, "paused": None, "key_present": True, "last_refusal": None,
