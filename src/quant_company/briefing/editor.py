@@ -2,6 +2,7 @@ import json
 import re
 from datetime import date, timedelta
 from html import escape
+from itertools import combinations
 from zoneinfo import ZoneInfo
 
 from ..news.feeds import timestamp
@@ -420,9 +421,11 @@ def prompt(bundle, phase, proposal=None, *, direct_output=False):
             payload.pop('market_context', None)
             feedback = payload['revision_feedback']
             feedback.pop('source_notes', None)
-            feedback['protected_claim_columns'] = ['id', 'kind', 'text', 'source_document_indices']
+            # quote_count: the merged claim keeps at most four quotes, so a claim at four has no room to add one.
+            feedback['protected_claim_columns'] = ['id', 'kind', 'text', 'source_document_indices', 'quote_count']
             feedback['protected_claims'] = [[c['id'], c['kind'], c['text'],
-                sorted({positions[e['source_id']] for e in c['evidence']})] for c in feedback['protected_claims']]
+                sorted({positions[e['source_id']] for e in c['evidence']}), len(c['evidence'])]
+                for c in feedback['protected_claims']]
             claim_rows = {c[0]: i for i, c in enumerate(feedback['protected_claims'])}
             feedback['protected_material_facts'] = [[positions[source],
                 [[text, [claim_rows.get(identity, identity) for identity in ids]] for text, ids in material]]
@@ -971,7 +974,7 @@ def source_notes_revision_bundle(bundle, proposal, violations):
                                     'affected_source_ids': sorted(affected)}}
 
 
-def apply_source_notes_patch(proposal, patch, feedback, *, bundle=None):
+def apply_source_notes_patch(proposal, patch, feedback, *, bundle=None, skipped=None):
     notes = {n.source_id: n for n in patch.source_notes}
     if len(notes) != len(patch.source_notes) or set(notes) != set(feedback['source_ids']):
         raise ValueError('source_notes_patch_scope_rejected')
@@ -982,7 +985,7 @@ def apply_source_notes_patch(proposal, patch, feedback, *, bundle=None):
     revised = proposal
     if patch.edits or patch.context_additions:
         revised = apply_editorial_patch(proposal, EditorialPatch(edits=patch.edits,
-            context_additions=patch.context_additions), feedback['allowed_sources'], bundle=bundle)
+            context_additions=patch.context_additions), feedback['allowed_sources'], bundle=bundle, skipped=skipped)
     value = revised.model_dump(mode='json')
     value['source_notes'] = ([n.model_dump(mode='json') for n in proposal.source_notes
                               if n.source_id not in notes] if not feedback['replace_all_notes'] else [])
@@ -1008,7 +1011,23 @@ def apply_condition_patch(proposal, patch, allowed_ids):
     return BriefProposal.model_validate(replace(proposal.model_dump(mode="json")))
 
 
-def apply_material_fact_patch(proposal, patch, allowed_sources):
+# A merged claim whose evidence cannot fit four quotes keeps its reviewed sentence (_fit_evidence).
+EVIDENCE_OVERFLOW = "patch_evidence_over_four_quotes"
+# Calendar originals name their zone; the model sometimes writes the abbreviation instead of the IANA key it is
+# asked for (14 editions since 2026-11-09 lost an event, e.g. 12-10 AM the Broadcom results time, to "ET").
+TIMEZONE_ALIASES = {"ET": "America/New_York", "EST": "America/New_York", "EDT": "America/New_York",
+                    "US/Eastern": "America/New_York", "미국 동부시간": "America/New_York", "뉴욕시간": "America/New_York",
+                    "CT": "America/Chicago", "CST": "America/Chicago", "CDT": "America/Chicago",
+                    "PT": "America/Los_Angeles", "PST": "America/Los_Angeles", "PDT": "America/Los_Angeles",
+                    "KST": "Asia/Seoul", "한국시간": "Asia/Seoul", "한국 시간": "Asia/Seoul", "JST": "Asia/Tokyo"}
+
+
+def event_zone(name):
+    name = name.strip()
+    return ZoneInfo(TIMEZONE_ALIASES.get(name, name))
+
+
+def apply_material_fact_patch(proposal, patch, allowed_sources, *, bundle=None, skipped=None):
     items = item_map(proposal)
     replacements = {}
     for addition in patch.additions:
@@ -1017,10 +1036,14 @@ def apply_material_fact_patch(proposal, patch, allowed_sources):
                 or not isinstance(target, Claim) or target.kind not in {"fact", "interpretation"}
                 or any(e.source_id not in allowed_sources[addition.id] for e in addition.evidence)):
             raise ValueError("material_patch_scope_rejected")
-        proof = {(e.source_id, e.quote): e for e in [*target.evidence, *addition.evidence]}
-        replacements[addition.id] = Claim.model_validate({**target.model_dump(mode="json"),
-            "text": target.text+" "+addition.text,
-            "evidence": [e.model_dump(mode="json") for e in proof.values()]})
+        text = target.text+" "+addition.text
+        proof = _fit_evidence(text, _merge_evidence(target.evidence, addition.evidence, bundle), addition.evidence, bundle)
+        if proof is None:
+            if skipped is not None:
+                skipped[addition.id] = EVIDENCE_OVERFLOW
+            continue
+        replacements[addition.id] = Claim.model_validate({**target.model_dump(mode="json"), "text": text,
+            "evidence": [e.model_dump(mode="json") for e in proof]})
 
     def replace(value):
         if isinstance(value, dict):
@@ -1051,14 +1074,45 @@ def _merge_evidence(existing, added, bundle):
                 if high-low <= 650:
                     choices.append((high-low, i, j, original[low:high]))
         if not choices:
-            break  # The unchanged evidence cap rejects a genuinely oversized patch.
+            break  # _fit_evidence decides what an oversized merge keeps.
         _, i, j, quote = min(choices)
         proof[i] = proof[i].model_copy(update={'quote': quote})
         proof.pop(j)
     return proof
 
 
-def apply_editorial_patch(proposal, patch, allowed_sources, *, preserve_notes=False, bundle=None):
+def _fit_evidence(text, proof, added, bundle):
+    """At most four quotes for a merged claim, or None. The model edits a claim that may already carry four quotes
+    and adds its own; the merge then broke the four-quote cap and every retry repeated the same patch (2026-11-11 PM
+    four failures, 12-10 AM nine and the brief an hour late). Keep a set that still backs every number in TEXT and
+    cites every original the merged claim cited (source notes map facts to citing items), the added quotes first."""
+    if len(proof) <= 4:
+        return proof
+    sources = {e.source_id for e in proof}
+    if len(sources) > 4:
+        return None
+    docs = {d['id']: d for d in (bundle or {}).get('documents', [])}
+
+    def exact(evidence):
+        doc = docs.get(evidence.source_id)
+        found = doc and canonical_source_quote(evidence.quote, (" ".join(doc.get('content', '').split()),
+                                                                 " ".join(doc.get('title', '').split())))
+        return found or evidence.quote
+
+    fresh = {(e.source_id, e.quote) for e in added}
+    best = None
+    for chosen in combinations(proof, 4):
+        if ({e.source_id for e in chosen} == sources
+                and prose_numbers_supported(text, [exact(e) for e in chosen])):
+            kept = sum((e.source_id, e.quote) in fresh for e in chosen)
+            if best is None or kept > best[0]:
+                best = (kept, list(chosen))
+    return best[1] if best else None
+
+
+def apply_editorial_patch(proposal, patch, allowed_sources, *, preserve_notes=False, bundle=None, skipped=None):
+    """SKIPPED collects the edits whose merged evidence cannot fit; their reviewed sentence stays unchanged while the
+    rest of the correction applies, and the final review reads the result."""
     items = item_map(proposal)
     replacements = {}
     for edit in patch.edits:
@@ -1069,7 +1123,11 @@ def apply_editorial_patch(proposal, patch, allowed_sources, *, preserve_notes=Fa
             raise ValueError("editorial_patch_scope_rejected")
         if not numbers(target.text) <= numbers(edit.text):
             raise ValueError("editorial_patch_loses_verified_numbers")
-        proof = _merge_evidence(target.evidence, edit.evidence, bundle)
+        proof = _fit_evidence(edit.text, _merge_evidence(target.evidence, edit.evidence, bundle), edit.evidence, bundle)
+        if proof is None:
+            if skipped is not None:
+                skipped[edit.id] = EVIDENCE_OVERFLOW
+            continue
         replacements[edit.id] = Claim.model_validate({**target.model_dump(mode="json"), "text": edit.text,
             "evidence": [e.model_dump(mode="json") for e in proof]})
 
@@ -1298,7 +1356,7 @@ def validate(proposal, bundle):
                 # A date-only original may not establish an IANA timezone. No
                 # conversion is performed until an actual release time exists.
                 if item.at:
-                    ZoneInfo(item.source_timezone)
+                    event_zone(item.source_timezone)
                 if item.at and not edition.cutoff-timedelta(hours=1) <= item.at <= edition.cutoff+timedelta(days=7):
                     raise ValueError("event_outside_window")
                 event_quotes = [calendar_equivalent_numbers(e.quote, docs[e.source_id].published_at)

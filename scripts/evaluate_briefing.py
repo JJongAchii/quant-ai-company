@@ -104,7 +104,8 @@ def assess(bundle, written, reviewed=None, *, previous=None, correction_review=N
         if feedback["repair_mode"] == "conditions_only":
             proposed = apply_condition_patch(prior, artifact(written, ConditionPatch, bundle), feedback["allowed_ids"])
         elif feedback["repair_mode"] == "material_append":
-            proposed = apply_material_fact_patch(prior, artifact(written, MaterialFactPatch, bundle), feedback["allowed_sources"])
+            proposed = apply_material_fact_patch(prior, artifact(written, MaterialFactPatch, bundle), feedback["allowed_sources"],
+                                                 bundle=bundle)
         elif feedback["repair_mode"] == "editorial_patch":
             proposed = apply_editorial_patch(prior, artifact(written, EditorialPatch, bundle), feedback["allowed_sources"],
                                             preserve_notes=bool(bundle.get('fact_inventory_required')), bundle=bundle)
