@@ -534,19 +534,23 @@ class BriefStore:
                 conn.execute("UPDATE brief_editions SET state='writing',bundle=%s WHERE id=%s", (Jsonb(selected), row["id"]))
             elif call["phase"] in {"write", "revise"}:
                 feedback = row["bundle"].get("revision_feedback", {})
+                skipped = {}  # patched claims whose merged evidence could not fit; they keep the reviewed text
                 if call['phase'] == 'revise' and feedback.get('repair_mode') == 'source_notes_patch':
                     proposed = apply_source_notes_patch(BriefProposal.model_validate(row['proposal']),
-                        artifact(response, SourceNotesPatch, row['bundle']), feedback, bundle=row['bundle'])
+                        artifact(response, SourceNotesPatch, row['bundle']), feedback, bundle=row['bundle'],
+                        skipped=skipped)
                 elif call["phase"] == "revise" and feedback.get("repair_mode") == "conditions_only":
                     proposed = apply_condition_patch(BriefProposal.model_validate(row["proposal"]),
                         artifact(response, ConditionPatch, row["bundle"]), feedback["allowed_ids"])
                 elif call["phase"] == "revise" and feedback.get("repair_mode") == "material_append":
                     proposed = apply_material_fact_patch(BriefProposal.model_validate(row["proposal"]),
-                        artifact(response, MaterialFactPatch, row["bundle"]), feedback["allowed_sources"])
+                        artifact(response, MaterialFactPatch, row["bundle"]), feedback["allowed_sources"],
+                        bundle=row["bundle"], skipped=skipped)
                 elif call["phase"] == "revise" and feedback.get("repair_mode") == "editorial_patch":
                     proposed = apply_editorial_patch(BriefProposal.model_validate(row["proposal"]),
                         artifact(response, EditorialPatch, row["bundle"]), feedback["allowed_sources"],
-                        preserve_notes=bool(row['bundle'].get('fact_inventory_required')), bundle=row['bundle'])
+                        preserve_notes=bool(row['bundle'].get('fact_inventory_required')), bundle=row['bundle'],
+                        skipped=skipped)
                 else:
                     proposed = (compose(artifact(response, BriefComposition, row["bundle"]), row["bundle"])
                                 if row["bundle"].get("fact_inventory_required") else
@@ -559,7 +563,7 @@ class BriefStore:
                 proposal = prune(proposed, rejected)
                 proposal, conflicts = reconcile(proposal, row["bundle"])
                 row["bundle"]["quote_conflicts"] = conflicts
-                result = {"rejected": rejected}
+                result = {"rejected": rejected, **({"patch_skipped": skipped} if skipped else {})}
                 row["bundle"].pop("revision_feedback", None)
                 next_state = "final_reviewing" if call["phase"] == "revise" else "reviewing"
                 if (call['phase'] == 'revise' and feedback.get('repair_mode') == 'source_notes_patch'
@@ -657,7 +661,11 @@ class BriefStore:
                                                                      "retry": retry})
             elif (code in RETRYABLE_FAULTS and row["attempt"]+1 < MAX_PHASE_ATTEMPTS
                   and not edition["committed_at"] and edition["state"] not in TERMINAL | {"blocked", "ready"}
-                  and has_runway(row["phase"], edition["bundle"] or {}, at, edition["due_at"])):
+                  and has_runway(row["phase"], edition["bundle"] or {}, at, edition["due_at"])
+                  # Owner, 2026-12-10: once the brief is due, a failed correction is not retried; the reviewed
+                  # draft ships at once (blocked → flush) and the morning video starts from it. Retries that ran
+                  # past due cost 37 min on 11-05 PM and 37 min on 12-10 AM.
+                  and not (row["phase"] == "revise" and at >= edition["due_at"])):
                 # The edition keeps its phase state; the next prepare issues the same phase as attempt+1. The fixed
                 # server-check label and the rejected draft are kept so the retry repairs only what was wrong.
                 result = ({"rejected": rejected, **({"draft": draft} if draft else {}),

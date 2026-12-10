@@ -937,6 +937,77 @@ def test_editorial_evidence_merge_keeps_every_old_and_new_quote_in_exact_origina
     assert len(_merge_evidence(separate[:4], separate[4:], {'documents': []})) == 5
 
 
+def overflow_case():
+    """A claim already at four quotes over three originals, and an edit that adds two more (2026-12-10 AM: every
+    retry of the correction broke the merged four-quote cap and the brief shipped an hour late)."""
+    filler = " Unrelated market colour follows here." * 25
+    texts = {"source-a": ("Alpha rose 11.5% on Monday.", "Alpha guidance was raised again."),
+             "source-b": ("Beta lost 3.2% in early trade.", "Beta later recovered 1.4% by the close."),
+             "source-c": ("Gamma volume reached 42 million shares.", "Gamma traders stayed cautious.")}
+    b = bundle()
+    template = b["documents"][0]
+    b["documents"] = [{**template, "id": key, "content": first+filler+" "+second} for key, (first, second) in texts.items()]
+    quote = {key: [{"source_id": key, "quote": q} for q in pair] for key, pair in texts.items()}
+    p = proposal()
+    p.issues[0].fact = p.issues[0].fact.model_validate({**p.issues[0].fact.model_dump(),
+        "text": "알파는 11.5%, 베타는 3.2%, 감마 거래량은 4,200만 주였습니다.",
+        "evidence": [quote["source-a"][0], quote["source-b"][0], *quote["source-c"]]})
+    allowed = {"fact": sorted(texts), "view": sorted(texts)}
+    return p, b, quote, allowed
+
+
+def test_an_edit_that_overfills_a_four_quote_claim_keeps_the_quotes_its_numbers_need():
+    p, b, quote, allowed = overflow_case()
+    text = "알파는 11.5%, 베타는 3.2%, 감마 거래량은 4,200만 주였고 베타는 1.4%를 되찾았습니다."
+    patch = EditorialPatch.model_validate({"edits": [{"id": "fact", "text": text,
+                                                      "evidence": [quote["source-b"][1], quote["source-a"][1]]}]})
+    skipped = {}
+    amended = apply_editorial_patch(p, patch, allowed, bundle=b, skipped=skipped)
+    kept = [(e.source_id, e.quote) for e in amended.issues[0].fact.evidence]
+    # Every number keeps its quote and every original stays cited; the number-free extras give way.
+    assert kept == [("source-a", "Alpha rose 11.5% on Monday."), ("source-b", "Beta lost 3.2% in early trade."),
+                    ("source-c", "Gamma volume reached 42 million shares."),
+                    ("source-b", "Beta later recovered 1.4% by the close.")]
+    assert amended.issues[0].fact.text == text and skipped == {}
+    assert "fact" not in validate(amended, b)
+
+
+def test_an_edit_whose_quotes_cannot_fit_keeps_the_reviewed_sentence_and_the_rest_applies():
+    p, b, quote, allowed = overflow_case()
+    b["documents"].append({**b["documents"][0], "id": "source-d", "content": "Delta shipped 7 new orders."})
+    p.issues[0].fact.evidence.append(p.issues[0].fact.evidence[0].model_validate(
+        {"source_id": "source-d", "quote": "Delta shipped 7 new orders."}))
+    p.issues[0].fact.evidence.pop(3)  # four originals, one quote each
+    before = p.issues[0].fact.model_copy(deep=True)
+    view = "할인율 하락이 도움이 됐을 수 있지만 시장 전반의 호조로 보지 않고 업종별로 나눠 봅니다."
+    five = b["documents"][0]
+    b["documents"].append({**five, "id": "source-e", "content": "Epsilon stayed unchanged at 5 dollars."})
+    allowed = {"fact": [*allowed["fact"], "source-d", "source-e"], "view": allowed["view"]}
+    patch = EditorialPatch.model_validate({"edits": [
+        {"id": "fact", "text": before.text+" 엡실론은 5달러였습니다.",
+         "evidence": [{"source_id": "source-e", "quote": "Epsilon stayed unchanged at 5 dollars."}]},
+        {"id": "view", "text": view}]})
+    skipped = {}
+    amended = apply_editorial_patch(p, patch, allowed, bundle=b, skipped=skipped)
+    assert skipped == {"fact": "patch_evidence_over_four_quotes"}
+    assert amended.issues[0].fact == before and amended.issues[0].interpretation.text == view
+    material = MaterialFactPatch.model_validate({"additions": [{"id": "fact", "text": "엡실론은 5달러였습니다.",
+        "evidence": [{"source_id": "source-e", "quote": "Epsilon stayed unchanged at 5 dollars."}]}]})
+    skipped = {}
+    assert apply_material_fact_patch(p, material, allowed, bundle=b, skipped=skipped).issues[0].fact == before
+    assert skipped == {"fact": "patch_evidence_over_four_quotes"}
+
+
+def test_a_calendar_time_in_an_abbreviated_zone_is_kept():
+    # 14 editions since 2026-11-09 lost an event to "No time zone found with key ET" (12-10 AM: Broadcom results).
+    from quant_company.briefing.editor import event_zone
+
+    assert str(event_zone(" ET ")) == "America/New_York" and str(event_zone("한국시간")) == "Asia/Seoul"
+    assert str(event_zone("Europe/London")) == "Europe/London"
+    with pytest.raises(KeyError):  # validate() rejects that event as before
+        event_zone("원문 미표기")
+
+
 def test_story_context_accepts_the_same_bounded_paragraph_as_editorial_patch():
     from quant_company.briefing.contracts import StoryContext
 
@@ -1051,6 +1122,32 @@ def test_an_uncertain_revision_keeps_its_receipt_and_is_retried_as_a_new_request
     assert len(calls) == 4 and calls[request["request_id"]]["state"] == "retry"
     assert calls[request["request_id"]]["error"] == "uncertain"
     assert calls[retry["request_id"]]["state"] == "unresolved" and state == "committed"
+
+
+def test_a_correction_that_fails_after_due_is_not_retried_and_the_reviewed_draft_ships(brief):  # noqa: F811
+    """Owner, 2026-12-10: retries past due cost 37 minutes on 11-05 PM and 12-10 AM, and the morning video waits for
+    the brief. Before due a failed correction is retried; from due the reviewed draft ships at once."""
+    store, clock = brief
+    edition = seed(brief)
+    store.commit(response(store.prepare()["request"]))
+    v = review().model_dump()
+    v.update(verdict="reduce", concerns=["주요 사건의 배경 설명이 부족합니다."])
+    v["checks"]["depth"] = False
+    store.commit(response(store.prepare()["request"], BriefReview.model_validate(v)))
+    request = store.prepare()["request"]
+    store.fault(request["request_id"], "invalid_brief_response")
+    retry = store.prepare()["request"]
+    assert retry["request_id"] == request["request_id"]+"-r1"
+    clock["at"] = edition.due_at
+    store.fault(retry["request_id"], "invalid_brief_response")
+    assert store.prepare()["state"] == "idle"
+    store.flush()
+    with store.db.transaction() as conn:
+        calls = conn.execute("SELECT state FROM brief_calls WHERE edition_id=%s AND phase='revise' ORDER BY attempt",
+                             (edition.id,)).fetchall()
+        saved = conn.execute("SELECT state,quality FROM brief_editions WHERE id=%s", (edition.id,)).fetchone()
+    assert [c["state"] for c in calls] == ["retry", "blocked"]
+    assert saved["state"] == "committed" and saved["quality"]["salvaged_from"] == "blocked"
 
 
 def test_isolated_condition_repair_preserves_facts_and_still_requires_full_review(brief):  # noqa: F811
