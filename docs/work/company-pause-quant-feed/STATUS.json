@@ -1,10 +1,44 @@
 {
-  "approval": null,
+  "approval": {
+    "approvedAt": "2026-12-11T06:15:14.648162+00:00",
+    "id": "chat-owner-20261211-pause-quant-feed"
+  },
   "currentIntent": "INTENT-v1.json",
-  "deliverables": {},
-  "intentDigest": null,
+  "deliverables": {
+    "PAUSE": {
+      "evidence": [
+        {
+          "path": "tests/test_quant_feed_loops.py",
+          "sha256": "1028a12b4723"
+        },
+        {
+          "path": "docs/project/evidence/quant-feed-pause-20261211.json",
+          "sha256": "c169c12ac90a"
+        }
+      ],
+      "note": "로컬 PostgreSQL의 자동화 중단 및 원문 재사용, Compose 기본 중단과 재활성화 확인. 관련 검사 172개와 배포 계약 검사 39개 통과.",
+      "status": "verified",
+      "updatedAt": "2026-12-11T06:15:59.162048+00:00"
+    },
+    "RELEASE": {
+      "evidence": [
+        {
+          "path": "deploy/compose.yaml",
+          "sha256": "3839e34ba8b2"
+        },
+        {
+          "path": "docs/quant-feed.md",
+          "sha256": "b9d689c23f85"
+        }
+      ],
+      "note": "정식 Compose에 기본 중단 반영. 현재 호스트에 명시 재활성화 설정 없음. 검토·병합·운영 적용은 별도 상태.",
+      "status": "verified",
+      "updatedAt": "2026-12-11T06:15:59.253930+00:00"
+    }
+  },
+  "intentDigest": "07e583cf9517",
   "schemaVersion": 1,
   "slug": "company-pause-quant-feed",
-  "state": "draft",
-  "updatedAt": "2026-12-11T06:13:02.150663+00:00"
+  "state": "approved",
+  "updatedAt": "2026-12-11T06:15:59.253930+00:00"
 }

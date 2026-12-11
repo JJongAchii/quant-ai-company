@@ -104,7 +104,8 @@ class QuantFeedStore:
     def authorized(self):
         s = self.company.settings
         role = self.company.roles.get(QUANT_FEED_AGENT)
-        return bool(s.quant_feed_enabled and role and not role.active and not role.tools and not role.can_delegate_to
+        return bool(s.quant_feed_enabled and s.quant_feed_automation_enabled
+                    and role and not role.active and not role.tools and not role.can_delegate_to
                     and s.quant_feed_owner_user in s.slack_allowed_users
                     and s.quant_feed_channel_id in s.slack_allowed_channels
                     and s.quant_feed_channel_id.startswith(("C", "G"))
@@ -509,6 +510,7 @@ class QuantFeedStore:
     def status(self):
         with self.db.transaction() as conn:
             return as_json({"enabled": self.company.settings.quant_feed_enabled,
+                            "automation_enabled": self.company.settings.quant_feed_automation_enabled,
                             "publish_enabled": self.company.settings.quant_feed_publish_enabled,
                             "authorized": self.authorized(), "channel": self.company.settings.quant_feed_channel_id,
                             "daily_publication_cap": None, "delivery_window": "06:00–24:00 Asia/Seoul; >=60s spacing",

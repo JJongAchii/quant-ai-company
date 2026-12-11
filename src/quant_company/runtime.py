@@ -175,7 +175,7 @@ def news_loops(company, provider=None):
 
 
 def quant_feed_loops(company, provider=None):
-    if not company.settings.quant_feed_enabled:
+    if not (company.settings.quant_feed_enabled and company.settings.quant_feed_automation_enabled):
         return []
     return [
         Loop("quant-collection", QuantFeedCollector(company).tick, timeout=480, attempts=3,
