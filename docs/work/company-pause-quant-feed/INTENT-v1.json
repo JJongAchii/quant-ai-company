@@ -1,0 +1,13 @@
+{
+  "constraints": [],
+  "createdAt": "2026-12-11T06:13:02.150462+00:00",
+  "decisionGates": [],
+  "deliverables": [],
+  "nonGoals": [],
+  "outcome": "quant-feeds 에 글 찾고 분석하고 피드 올려주는건 이제 중단해도 될거같은데 말이야.",
+  "revision": 1,
+  "schemaVersion": 1,
+  "slug": "company-pause-quant-feed",
+  "sourceRequest": "quant-feeds 에 글 찾고 분석하고 피드 올려주는건 이제 중단해도 될거같은데 말이야.",
+  "stopConditions": []
+}

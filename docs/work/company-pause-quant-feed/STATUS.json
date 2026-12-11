@@ -1,0 +1,10 @@
+{
+  "approval": null,
+  "currentIntent": "INTENT-v1.json",
+  "deliverables": {},
+  "intentDigest": null,
+  "schemaVersion": 1,
+  "slug": "company-pause-quant-feed",
+  "state": "draft",
+  "updatedAt": "2026-12-11T06:13:02.150663+00:00"
+}
