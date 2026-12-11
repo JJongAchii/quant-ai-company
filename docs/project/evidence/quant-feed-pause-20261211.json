@@ -1,0 +1,26 @@
+{
+  "production_before": {
+    "checked_on_utc": "2026-12-11",
+    "release": "46da786690d238bc2d8f539131b676d80d585a84",
+    "running_loops": ["quant-collection", "quant-editorial"],
+    "feed_enabled": true,
+    "publish_enabled": true,
+    "automation_override_present": false,
+    "last_7_days": {"completed_model_requests": 271, "blocked_model_requests": 52, "delivered_posts": 10},
+    "pending_sending_or_uncertain_posts": 0,
+    "approved_originals_available_to_research": 234,
+    "access": "read-only release status, Docker metadata and PostgreSQL queries"
+  },
+  "validation": {
+    "postgresql": "local disposable PostgreSQL 14",
+    "targeted": {"passed": 172, "skipped": 1},
+    "deployment_contract": {"passed": 39},
+    "ruff": "passed",
+    "release_compose_automation_when_unset": false,
+    "release_compose_explicit_reenable": true,
+    "render_inputs_changed": [],
+    "operator_files_changed": [],
+    "slack_and_model_boundaries": "local only, no live requests"
+  },
+  "production_applied": false
+}
