@@ -67,6 +67,8 @@ REASONS = {
     "adaptation_review_failed": "대본 검토에서 불합격했습니다.",
     "external_effect_requires_reconciliation": "외부 요청 결과를 확인하지 못했습니다. 같은 요청을 자동으로 다시 보내지 않습니다.",
     "video_stage_failed:rendering": "렌더링 또는 기술 검사에 실패했습니다.",
+    "runway_speech_failed": "Runway가 같은 문장의 음성을 세 번 연달아 만들지 못했습니다(Runway 쪽 오류). "
+                            "더 요청하지 않았습니다.",
     "model_auth": "Claude 구독 로그인이 만료되어 대본·검수 요청을 보내지 못했습니다(실행 전 거절, 사용량 없음). "
                   "서버에서 Claude 로그인을 갱신하면 5분 안에 자동으로 이어서 만듭니다.",
 }
@@ -127,6 +129,8 @@ LOCK = 71350301
 # saving keeps the job until HOLD after its claim, as the single long claim did (3 hours for a long render).
 LEASE = timedelta(minutes=5)
 HOLD = timedelta(minutes=200)
+# Requests per narration take when Runway answers that its task failed (fail_speech): the first and two more.
+SPEECH_TRIES = 3
 # The stage that makes each model call (runner.check_photos, write_plan, review_plan, inspect_video), first match wins.
 LOGIN_STAGES = (('visual-photos', 'synthesizing'), ('plan', 'queued'), ('revise', 'queued'), ('review', 'reviewing'),
                 ('visual', 'inspecting'), ('fix', 'inspecting'))
@@ -407,6 +411,21 @@ class VideoStore:
         with self.db.transaction() as conn:
             conn.execute("""UPDATE video_effects SET state='failed',receipt=%s,completed_at=now()
                 WHERE id=%s AND kind='model' AND state='running'""", (Jsonb(receipt), str(job['id']) + ':' + key))
+
+    def fail_speech(self, job, key, detail):
+        """Runway answered that this take's task failed (2026-12-03 and 12-14 AM, a third-party connection error that
+        held both episodes for good). Its receipt is kept as <key>~failed-N and the key is free, so the voice step asks
+        for the take again. False once the take failed SPEECH_TRIES times: it is not asked for again."""
+        identity = str(job['id']) + ':' + key
+        with self.db.transaction() as conn:
+            conn.execute('SELECT pg_advisory_xact_lock(%s)', (LOCK,))
+            failed = conn.execute('SELECT count(*) AS n FROM video_effects WHERE id LIKE %s',
+                                  (identity + '~failed-%',)).fetchone()['n']
+            if failed + 1 >= SPEECH_TRIES:
+                return False
+            return bool(conn.execute("""UPDATE video_effects SET id=%s,state='failed',receipt=receipt || %s,
+                completed_at=now() WHERE id=%s AND kind='speech' AND state='completed' RETURNING id""",
+                (f'{identity}~failed-{failed + 1}', Jsonb({'failed': detail}), identity)).fetchone())
 
     def effect_digest(self, job, key):
         """The input digest an effect was first asked with, in any state; None before it was asked."""

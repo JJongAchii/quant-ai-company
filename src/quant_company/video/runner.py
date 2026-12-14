@@ -49,7 +49,7 @@ from .lineup import coverage_findings, lineup
 from .motion import BRAND, RENDERER_DIGEST, MotionRenderer
 from .motion import FPS as MOTION_FPS
 from .render import Renderer, RenderInProgress, korean_numbers, probe, spoken, verify_artifacts
-from .runway import RETAKE_RESERVE, RunwaySpeech, download_audio, speech_credits
+from .runway import RETAKE_RESERVE, RunwaySpeech, SpeechFailed, download_audio, speech_credits
 from .shorts import CHECKS as SHORTS_CHECKS
 from .shorts import (
     SHORTS_RENDERER_DIGEST,
@@ -237,6 +237,17 @@ class VideoFailure(ValueError):
     def __init__(self, code):
         super().__init__(code)
         self.code = code
+
+
+def after_failed_speech(qa):
+    """The render state once a narration goes back to be asked again (store.fail_speech). An attempt that never
+    launched spent nothing and is forgotten, so the render goes back to Fargate rather than the worker (2026-12-14 AM:
+    three attempts ended on the same Runway answer and left render_local set)."""
+    qa = dict(qa or {})
+    if qa.get('render'):
+        qa['render'] = {**qa['render'], 'attempts': [a for a in qa['render'].get('attempts', []) if a.get('task')]}
+    qa.pop('render_local', None)
+    return qa
 
 
 def shorts_effort(policy):
@@ -621,6 +632,11 @@ class VideoRunner:
         except UncertainEffect:
             await asyncio.to_thread(self.store.save, job, "uncertain", error="external_effect_requires_reconciliation")
             await asyncio.to_thread(self.store.alert, job)
+        except SpeechFailed:
+            # A narration Runway answered as failed was kept aside (fetch_audio): the voice step asks for it again in a
+            # minute. Before, the render asked the same failed task again and the episode stopped (12-03, 12-14 AM).
+            await asyncio.to_thread(self.store.save, job, 'synthesizing', qa=after_failed_speech(job.get('qa')))
+            await asyncio.to_thread(self.store.wait, {**job, 'state': 'synthesizing'}, 60, 'runway_speech_retake')
         except ProviderFault as error:
             if error.code in {'busy', 'quota', 'pending', 'unavailable'}:
                 await asyncio.to_thread(self.store.defer, job, error.retry_after_seconds or 30, error.code)
@@ -655,6 +671,10 @@ class VideoRunner:
         except ShortsSuperseded:
             # The next episode started mid-render: the next claim gives this cut up with its note.
             await asyncio.to_thread(self.shorts.wait, row, 5, 'superseded')
+        except SpeechFailed:
+            # As for the episode: the failed narration is asked again from the voice step, not given up with the cut.
+            await asyncio.to_thread(self.shorts.save, row, 'synthesizing', qa=after_failed_speech(row['qa']))
+            await asyncio.to_thread(self.shorts.wait, {**row, 'state': 'synthesizing'}, 60, 'runway_speech_retake')
         except ProviderFault as error:
             if error.code in {'busy', 'quota', 'pending', 'unavailable', 'auth'}:
                 # Asked again later under the same request ID, like the episode's turns; the next episode still wins.
@@ -1417,15 +1437,28 @@ class VideoRunner:
         return paths if all(p.is_file() for p in paths.values()) else None
 
     async def fetch_audio(self, job, takes, directory):
-        paths = []
+        """The takes' audio in order. Every take Runway answered as failed is found in one pass and kept aside
+        (store.fail_speech), then SpeechFailed sends the episode or the cut back to its voice step to ask for them
+        again; VideoFailure once a take failed store.SPEECH_TRIES times."""
+        paths, failed = [], []
         for index, (key, _request) in enumerate(takes):
             receipt = await asyncio.to_thread(self.store.effect_receipt, job, key, 'completed')
             if not receipt:
                 raise ValueError("Missing narration receipt")
-            url = await self.speech.completed(receipt["taskId"])
+            try:
+                url = await self.speech.completed(receipt["taskId"])
+            except SpeechFailed as error:
+                failed.append((key, error))
+                continue
             path = directory / f"speech-{index:02}.mp3"
-            await asyncio.to_thread(download_audio, url, path)
+            if not failed:
+                await asyncio.to_thread(download_audio, url, path)
             paths.append(path)
+        for key, error in failed:
+            if not await asyncio.to_thread(self.store.fail_speech, job, key, error.detail):
+                raise VideoFailure('runway_speech_failed')
+        if failed:
+            raise failed[0][1]
         return paths
 
     def remote(self):
@@ -1551,6 +1584,8 @@ class VideoRunner:
                 current['launched_at'] = datetime.now(UTC).isoformat()
                 await wait(60, 'render_remote')
                 return None
+            except (SpeechFailed, VideoFailure):
+                raise  # a narration Runway failed, before any task: the voice step asks for it, not this attempt
             except Exception as error:  # noqa: BLE001 - refused (definitive) or unanswered (ask again, same token)
                 current['errors'] = current.get('errors', 0) + 1
                 if ambiguous(error) and current['errors'] < 5:

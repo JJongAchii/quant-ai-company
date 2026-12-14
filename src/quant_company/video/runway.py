@@ -20,6 +20,15 @@ SPEECH_LIMITS = {"eleven_v4": 2500, "eleven_multilingual_v2": 5000}
 RETAKE_RESERVE = 0.2  # budget head-room for pronunciation retakes, checked before the first charge
 
 
+class SpeechFailed(ValueError):
+    """Runway answered that a narration task failed. The task is over, so only a new request makes the take
+    (2026-12-03 and 12-14 AM: "Third-party call failed due to a connection error. Please try again later.")."""
+
+    def __init__(self, detail=''):
+        super().__init__("Runway speech task failed; receipts retained")
+        self.detail = str(detail)[:300]
+
+
 class RunwaySpeech:
     def __init__(self, credentials_dir):
         self.credentials_dir = credentials_dir
@@ -75,7 +84,7 @@ class RunwaySpeech:
         while time.monotonic() < deadline:
             result = await self.call("get_task", {"id": task_id})
             if result.get("status") in {"FAILED", "CANCELED", "failed", "cancelled"}:
-                raise ValueError("Runway speech task failed; receipts retained")
+                raise SpeechFailed(result.get("error") or result.get("failure") or result.get("status"))
             # eleven_v4 speech tasks answer with the finished audio and no status field (observed 2026-10-12).
             if result.get("status") in {"SUCCEEDED", None} and isinstance(result.get("url"), str):
                 return result["url"]

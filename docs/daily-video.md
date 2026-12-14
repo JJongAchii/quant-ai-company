@@ -296,6 +296,11 @@ Anna Kim(2026-11-04), 그보다 전에는 preset `Vincent`였다.
 13장면 회차(4~5분, 장면당 500자 미만)는 13+3=16 credits로 검사하고 실제 약 13~17 credits를 쓴다.
 잔액이 부족하면 `runway_balance`, 월/회차 한도면 `credit_cap`, Runway 연결·로그인 실패면 `runway_unavailable`로 첫 음성 요청 전에
 멈추고 brief 스레드에 사유·이번 회차/월 사용량을 한 번 알린다. 구매·충전 도구와 자동 유료 API fallback은 없다.
+보낸 음성 작업을 Runway가 실패로 답하면(`get_task` status `FAILED`, 2026-12-03·12-14 아침: "Third-party call failed due to a
+connection error. Please try again later.") 렌더는 그 문장만 1분 뒤 새로 요청한다. 실패한 영수증은 `<key>~failed-N`으로 남고
+(요금 합계에도 그대로 남음) 렌더 시도 횟수는 쓰지 않는다. 같은 문장이 세 번(`SPEECH_TRIES`) 실패하면 `runway_speech_failed`로
+멈추고 더 요청하지 않는다. Shorts 음성도 같다. 전에는 같은 실패 작업을 20분 동안 다시 묻다가 본편이 멈췄고 `video retry`로도
+살아나지 않았다.
 원화 5만원은 추가 지출 목표이며, 서버 증설과 별도 구독 구매는 이 코드가 실행하지 않는다.
 
 화면은 [아침 시장 브리핑 디자인 명세](DAILY_BRIEF_DESIGN_SPEC.md)의 고정 틀(`VIDEO_TEMPLATE=motion-v2`, 기본값)로 만든다.
@@ -529,7 +534,8 @@ docker compose -f deploy/compose.yaml -f deploy/video.compose.yaml --profile vid
 - brief 스레드에 4개 파일과 "영상 준비 완료" 안내가 왔는지, 파일을 받아 전체 시청(숫자·발음·자막·썸네일·upload.txt 제목/설명)한다.
 - `effects`의 speech credits 합계가 Runway 웹 사용 내역과 같은지(약 13~17) 확인한다.
 - 실패 시 스레드 알림의 사유를 보고 처리한 뒤 `quant-company video retry --job-id ... --note '...'`.
-  재시도 가능한 경우: 렌더 실패, `runway_unavailable`/`runway_account`(음성 요청 전), `delivery_failed`(새 전달 시도).
+  재시도 가능한 경우: 렌더 실패(Runway가 실패로 답한 음성은 그 문장만 다시 요청), `runway_unavailable`/`runway_account`(음성 요청 전),
+  `delivery_failed`(새 전달 시도).
   `uncertain`/`delivery_uncertain`은 Runway 생성 이력·Slack 스레드를 직접 확인하고 `video reconcile`로만 정리한다.
 
 **6. 되돌리기**
