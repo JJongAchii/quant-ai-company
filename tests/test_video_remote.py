@@ -4,10 +4,13 @@ import io
 import json
 
 import pytest
+from psycopg.types.json import Jsonb
 
 from quant_company.video import remote as remote_module
 from quant_company.video.contracts import VisualReview
 from quant_company.video.remote import Storage, Syncer, render_task
+from quant_company.video.runner import after_failed_speech
+from quant_company.video.runway import SpeechFailed
 
 from .test_briefing import brief  # noqa: F401
 from .test_video import SimulatedSpeech, new_job, video  # noqa: F401
@@ -127,6 +130,100 @@ async def test_remote_render_runs_on_fargate_and_is_collected(brief, video, tmp_
                                                               'stop': lambda j: j['state'] not in {'rendering', 'inspecting'}})
     assert current['state'] == 'uploading', current['error']
     assert renderer.renders == 0 and current['qa']['render']['attempts'][0]['outcome'] == 'completed'
+
+
+class FailingSpeech(SimulatedSpeech):
+    """Runway answers that the task of the take asked for `nth` failed, `times` times in a row (2026-12-14 AM: "Third-party
+    call failed due to a connection error. Please try again later.")."""
+
+    def __init__(self, nth=2, times=1, calls=()):
+        super().__init__()
+        self.calls.extend(calls)  # task IDs go on after an earlier speaker's
+        self.nth, self.times, self.text, self.failing = nth, times, None, set()
+
+    async def submit(self, **request):
+        receipt = await super().submit(**request)
+        if len(self.calls) == self.nth:
+            self.text = request['text']
+        if request['text'] == self.text and len(self.failing) < self.times:
+            self.failing.add(receipt['taskId'])
+        return receipt
+
+    async def completed(self, identity):
+        if identity in self.failing:
+            raise SpeechFailed('Third-party call failed due to a connection error. Please try again later.')
+        return await super().completed(identity)
+
+
+def speech_effects(store, job):
+    with store.db.transaction() as conn:
+        return {r['id'].split(':', 1)[1]: r for r in conn.execute(
+            "SELECT id,state,receipt FROM video_effects WHERE job_id=%s AND kind='speech'", (job['id'],))}
+
+
+async def test_an_episode_held_by_a_failed_narration_is_retried_and_asks_for_that_take_again(
+        brief, video, tmp_path, monkeypatch):  # noqa: F811
+    """2026-12-03 and 12-14 AM: one take's Runway task failed. The render asked the same task 15 times, the worker once
+    more, and the episode stopped; video retry did the same. Now that take is asked for again and the render goes on."""
+    from quant_company.video.recovery import retry
+
+    store, _ = video
+    settings = remote_settings(store, tmp_path)
+    s3, ecs = FakeS3(), FakeECS()
+    monkeypatch.setattr(remote_module, 'boto3_clients', lambda s: (s3, ecs))
+    monkeypatch.setattr('quant_company.video.runner.download_audio', lambda url, path: path.write_bytes(b'speech'))
+    job = new_job(brief, video)
+    provider = InspectingProvider(visual=[VisualReview(passed=True, issues=[])])
+    speech, renderer = FailingSpeech(), InspectedRenderer()
+    current = await ticks(store, provider, speech, renderer, {'job': job['id'], 'stop': lambda j: j['state'] == 'rendering'})
+    asked = len(speech.calls)
+    # As production left it at 08:33: three attempts that never launched, the worker's fallback, then blocked.
+    qa = {**current['qa'], 'render_local': True, 'render': {'key': 'render-old', 'attempts': [
+        {'task': None, 'errors': 5, 'outcome': 'error', 'reason': 'ValueError: Runway speech task failed; receipts retained',
+         'launched_at': '2026-12-13T23:13:02+00:00'}] * 3}}
+    with store.db.transaction() as conn:
+        conn.execute("UPDATE video_jobs SET state='blocked',error='video_stage_failed:rendering',qa=%s WHERE id=%s",
+                     (Jsonb(qa), job['id']))
+    assert retry(store, job['id'], 'Runway failed one narration task; ask for it again (test)') == {'state': 'rendering'}
+    current = await ticks(store, provider, speech, renderer, {'job': job['id'], 'stop': lambda j: ecs.runs})
+    # The failed take alone was asked for again, once, and its first receipt kept; the render went back to Fargate.
+    assert speech.calls[asked:] == [speech.calls[1]] and renderer.renders == 0
+    effects = speech_effects(store, job)
+    assert effects['speech-1~failed-1']['state'] == 'failed' and effects['speech-1~failed-1']['receipt']['taskId'] == 'fixture-task-2'
+    assert 'connection error' in effects['speech-1~failed-1']['receipt']['failed']
+    assert effects['speech-1']['state'] == 'completed' and effects['speech-1']['receipt']['taskId'] == f'fixture-task-{asked + 1}'
+    assert 'render_local' not in current['qa'] and len(current['qa']['render']['attempts']) == 1
+    assert ecs.runs[0]['clientToken'].endswith('-1')
+    simulate_task(s3, settings, ecs.runs[0], InspectedRenderer())
+    ecs.finish(current['qa']['render']['attempts'][0]['task'])
+    current = await ticks(store, provider, speech, renderer, {'job': job['id'],
+                                                              'stop': lambda j: j['state'] not in {'rendering', 'inspecting'}})
+    assert current['state'] == 'uploading', current['error']
+
+
+async def test_a_narration_runway_fails_three_times_stops_the_episode_without_a_render(
+        brief, video, tmp_path, monkeypatch):  # noqa: F811
+    store, _ = video
+    remote_settings(store, tmp_path)
+    s3, ecs = FakeS3(), FakeECS()
+    monkeypatch.setattr(remote_module, 'boto3_clients', lambda s: (s3, ecs))
+    monkeypatch.setattr('quant_company.video.runner.download_audio', lambda url, path: path.write_bytes(b'speech'))
+    job = new_job(brief, video)
+    provider = InspectingProvider(visual=[VisualReview(passed=True, issues=[])])
+    speech, renderer = FailingSpeech(times=3), InspectedRenderer()
+    current = await ticks(store, provider, speech, renderer, {'job': job['id'], 'stop': lambda j: j['state'] == 'blocked'})
+    assert current['state'] == 'blocked' and current['error'] == 'runway_speech_failed'
+    assert [c['text'] for c in speech.calls].count(speech.text) == 3 and not ecs.runs and renderer.renders == 0
+    effects = speech_effects(store, job)
+    assert {k for k, e in effects.items() if e['state'] == 'failed'} == {'speech-1~failed-1', 'speech-1~failed-2'}
+
+
+def test_a_render_sent_back_for_a_narration_forgets_only_the_attempts_that_never_launched():
+    qa = {'render': {'key': 'k', 'attempts': [{'task': None, 'outcome': 'error'}, {'task': 'arn:1', 'outcome': 'failed'}]},
+          'render_local': True, 'retake': ['s1']}
+    assert after_failed_speech(qa) == {'render': {'key': 'k', 'attempts': [{'task': 'arn:1', 'outcome': 'failed'}]},
+                                       'retake': ['s1']}
+    assert qa['render_local'] is True and len(qa['render']['attempts']) == 2  # the job's own qa is left as it was
 
 
 async def test_spot_reclaims_resume_and_the_episode_falls_back_to_a_local_render(brief, video, tmp_path, monkeypatch):  # noqa: F811
@@ -484,6 +581,23 @@ async def test_a_shorts_renders_on_fargate_and_is_collected(brief, video, tmp_pa
     assert row['state'] == 'delivering', row['error']
     assert local.calls == [] and row['qa']['render']['attempts'][0]['outcome'] == 'completed'
     assert row['artifacts']['renderer'] == task.code and row['qa']['inspection_findings'] == []
+
+
+async def test_a_shorts_take_runway_failed_is_asked_again_and_the_cut_is_delivered(
+        brief, video, tmp_path, monkeypatch):  # noqa: F811
+    from .test_video_shorts import ShortsFileRenderer, shorts_ticks
+
+    store, settings, job, provider, episode_speech, s3, ecs = await shorts_on_fargate(brief, video, tmp_path, monkeypatch)
+    speech, local = FailingSpeech(nth=len(episode_speech.calls) + 2, calls=episode_speech.calls), ShortsFileRenderer()
+    row = await shorts_ticks(store, provider, speech, local, job)
+    assert row['state'] == 'rendering' and len(ecs.runs) == 1 and len(row['qa']['render']['attempts']) == 1
+    assert [c['text'] for c in speech.calls].count(speech.text) == 2
+    failed = [k for k, e in speech_effects(store, job).items() if e['state'] == 'failed']
+    assert len(failed) == 1 and failed[0].startswith('shorts-speech-1-') and failed[0].endswith('~failed-1')
+    simulate_task(s3, settings, ecs.runs[0], TaskShortsRenderer())
+    ecs.finish(row['qa']['render']['attempts'][-1]['task'])
+    row = await shorts_ticks(store, provider, speech, local, job)
+    assert row['state'] == 'delivering', row['error']
 
 
 async def test_a_shorts_falls_back_to_the_worker_after_its_last_attempt(brief, video, tmp_path, monkeypatch):  # noqa: F811
