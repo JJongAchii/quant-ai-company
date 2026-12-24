@@ -3,13 +3,21 @@
 import asyncio
 from types import SimpleNamespace
 
+import httpx
 import pytest
 
 from quant_company.loops import attempt
-from quant_company.quant_feed.runner import COLLECTION_DELAY_SECONDS, QuantFeedEditor, editorial_delay
+from quant_company.quant_feed.runner import (
+    COLLECTION_DELAY_SECONDS,
+    QuantFeedCollector,
+    QuantFeedEditor,
+    editorial_delay,
+)
+from quant_company.research.library import sync_library
 from quant_company.runtime import quant_feed_loops
+from quant_company.slack import SlackOutbox
 
-from .test_quant_feed import brief, original, quant, response  # noqa: F401
+from .test_quant_feed import brief, original, publish, quant, response  # noqa: F401
 
 
 def test_quant_editorial_cadence_finishes_one_document_then_paces_candidates():
@@ -23,6 +31,37 @@ def test_quant_editorial_cadence_finishes_one_document_then_paces_candidates():
 
 def test_a_disabled_quant_feed_has_no_loop():
     assert quant_feed_loops(SimpleNamespace(settings=SimpleNamespace(quant_feed_enabled=False))) == []
+
+
+@pytest.mark.integration
+async def test_pause_stops_quant_automation_and_preserves_reviewed_originals(quant):  # noqa: F811
+    document = original(quant)
+    publish(quant)
+    company = quant.company
+    with quant.db.transaction() as conn:
+        conn.execute("UPDATE outbox SET next_at=now()-interval '1 minute'")
+        project = conn.execute("SELECT * FROM projects WHERE title='quant-feeds'").fetchone()
+
+    company.settings.quant_feed_automation_enabled = False
+    assert quant_feed_loops(company) == []
+
+    def unexpected_external_call(*args):
+        pytest.fail("Paused quant feed attempted an external call")
+
+    collector = QuantFeedCollector(company, unexpected_external_call, unexpected_external_call)
+    assert await collector.tick() == {"state": "paused"}
+    editor = QuantFeedEditor(company, SimpleNamespace(run=unexpected_external_call))
+    assert await editor.tick() == {"state": "paused"}
+    credentials = {"quant_scout": {"app_id": "AQ", "bot_user_id": "UQ", "bot_token": "synthetic"}}
+    outbox = SlackOutbox(company, credentials, httpx.MockTransport(unexpected_external_call))
+    assert not await outbox.send_one()
+    assert quant.status()["deliveries"][0]["status"] == "stale"
+
+    with quant.db.transaction() as conn:
+        sync_library(company, conn, project)
+        source = conn.execute("SELECT state FROM research_literature WHERE document_id=%s AND project_id=%s",
+                              (document["document_id"], project["id"])).fetchone()
+        assert source["state"] == "current"
 
 
 @pytest.mark.integration

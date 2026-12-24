@@ -211,6 +211,7 @@ class Settings(BaseSettings):
     housing_feed_allowed_channels: list[str] = Field(default_factory=list)
     housing_map_panel_enabled: bool = False
     quant_feed_enabled: bool = False
+    quant_feed_automation_enabled: bool = True
     quant_feed_publish_enabled: bool = False
     quant_feed_channel_id: str = ""
     quant_feed_owner_user: str = ""

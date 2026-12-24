@@ -1,7 +1,13 @@
 # Quant Scout 운영
 
-기본은 수집·발송 모두 꺼짐. `QUANT_FEED_ENABLED`, `QUANT_FEED_PUBLISH_ENABLED`,
-`QUANT_FEED_CHANNEL_ID`, `QUANT_FEED_OWNER_USER` 및 기존 Slack 허용 목록을 설정한다.
+정식 Compose 릴리스는 `QUANT_FEED_AUTOMATION_ENABLED=false`를 기본으로 사용한다.
+수집과 분석, 대기 중인 피드 발송이 이 값으로 중단된다. 기존 게시물과 원문은 보존되며,
+`QUANT_FEED_ENABLED=true`인 동안 소유자는 심사를 통과한 원문을 연구 프로젝트에서 계속 사용할 수 있다.
+
+자동화를 다시 켜려면 운영자가 정식 릴리스에 `QUANT_FEED_AUTOMATION_ENABLED=true`를 제공한다.
+`QUANT_FEED_ENABLED`, `QUANT_FEED_PUBLISH_ENABLED`, `QUANT_FEED_CHANNEL_ID`,
+`QUANT_FEED_OWNER_USER` 및 기존 Slack 허용 목록도 확인한다. Compose 외부에서 실행하는 CLI는
+자동화 설정을 명시하지 않으면 기존 기본값 `true`를 사용한다.
 채널은 뉴스·테크 채널과 달라야 한다. `QUANT_FEED_SOURCES_FILE`은 선택적인 소스 파일이며
 사용 시 해당 worker/dispatch에 동일 파일을 읽기 전용으로 마운트해야 한다.
 
@@ -17,10 +23,10 @@ uv run --frozen quant-company quant-feed preview --live
 여러 번 실행할 수 있다. 운영 worker와 같은 DB에서 preview를 병행하면 동일 영속 큐를 사용한다.
 발송이 켜져 있으면 preview는 거절한다. preview 결과는 활성화 후 자동 재게시하지 않는다.
 
-컨테이너는 `--profile quant-feed`로 명시적으로 추가한다. 기존 2 GiB 정적 예산에는 포함하지 않는다.
-마이그레이션 후 `quant-company quant-feed-worker`를 실행한다. dispatch는 두 영속 workflow를
-시작한다: `company-quant-feed-collection-v1`, `company-quant-feed-editorial-v1`.
-큐는 기존 이름에 `-quant-collection`, `-quant-model`을 붙인다. 정상 idle은 장애가 아니다.
+전용 컨테이너의 Compose 프로필은 `quant-feed`다. 활성화 상태에서는 worker가 `quant-collection`과
+`quant-editorial` 루프를 시작하고, dispatch가 Slack 발송 전에 현재 정책을 확인한다.
+일시 중단 후에는 `quant-feed status`의 `automation_enabled=false`, worker의 `Running loops: none`,
+그리고 릴리스 이후의 `quant_feed_calls`와 Slack 발송 영수증을 확인한다.
 
 `status`의 source `last_success/error`, 문서 state, blocked call, outbox `uncertain`을 구분한다.
 새 자료 없음과 HTTP/파싱/원문 접근 오류는 별개다. `held`는 품질·접근·불명 결과 보류이며,
