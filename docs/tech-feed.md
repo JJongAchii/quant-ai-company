@@ -44,7 +44,11 @@ NAVER D2, 토스 기술 블로그의 12개다. OpenAI는 기술 관련 분류, G
 
 어떤 소스가 24시간 넘게 성공하지 못하면 탭에 그 이름과 마지막으로 받은 시각이 보인다. `tech-feed status`에서도 소스별 마지막
 성공과 오류를 볼 수 있다. 수집기는 다른 호스트로 넘기는 응답을 따라가지 않으므로 피드 주소가 바뀌면 `feed_parse_or_policy_error`로
-남는다. 새 주소를 직접 확인해 `sources.json`에 등록하고 `tech-feed probe`로 읽히는지 본 뒤 릴리스한다.
+남는다. 피드는 읽히는데 글이 모두 등록한 사이트 밖에 있거나 링크·제목이 없을 때도 같다. 새 주소를 직접 확인해 `sources.json`에
+등록하고 `tech-feed probe`로 읽히는지 본 뒤 릴리스한다.
+
+분류·경로로 고른 글이 없는 것은 오류가 아니다. 그래서 발행처가 분류 이름을 바꾸면 탭에 표시되지 않는다. OpenAI·GitHub·NAVER D2가
+오래 조용하면 `tech-feed probe`의 `entries`와 `skipped`로 확인한다.
 
 ## 연결
 

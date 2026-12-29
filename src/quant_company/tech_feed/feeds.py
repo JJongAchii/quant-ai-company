@@ -29,7 +29,7 @@ def parse_feed(raw, source):
     nodes = [node for node in root.iter() if tag(node) in {"item", "entry"}]
     if len(nodes) > 2000:
         raise ValueError("too_many_feed_entries")
-    entries, skipped = [], 0
+    entries, skipped, usable = [], 0, False
     for node in nodes:
         values = {tag(child): "".join(child.itertext()) for child in node}
         link = values.get("link", "").strip()
@@ -39,9 +39,12 @@ def parse_feed(raw, source):
         try:
             url = canonical_url(urljoin(source.feed_url, link))
             title = clean(values.get("title", ""))[:240]
+            if not link or not title or not source.allows_article(url):
+                raise ValueError("entry_not_usable")
+            usable = True
             categories = [child.get("term", "") or "".join(child.itertext())
                           for child in node if tag(child) == "category"]
-            if not link or not title or not source.allows_article(url) or not source.selects(url, title, categories):
+            if not source.selects(url, title, categories):
                 raise ValueError("entry_not_selected")
             published = timestamp(values.get("pubDate") or values.get("published") or values.get("date"))
             updated = timestamp(values.get("updated"))
@@ -55,6 +58,10 @@ def parse_feed(raw, source):
             entries.append(item.model_dump())
         except (ValueError, UnicodeError):
             skipped += 1
+    # Not one entry can be this source's post: its articles moved to another site or the format changed. Skipped one
+    # by one they would leave a source that looks healthy and never has a new post.
+    if nodes and not usable:
+        raise ValueError("no_usable_feed_entry")
     return entries, skipped
 
 

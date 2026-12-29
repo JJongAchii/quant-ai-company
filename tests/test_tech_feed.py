@@ -123,7 +123,6 @@ def test_description_is_optional_bounded_and_never_invented():
     assert parse_feed(rss(at, body=""), spec())[0][0]["description"] == ""
     entry = parse_feed(rss(at, body="a" * 1000), spec())[0][0]
     assert len(entry["description"]) == 160 and entry["description"].endswith("…")
-    assert parse_feed(rss(at, url="https://evil.example.net/post"), spec()) == ([], 1)
 
 
 def test_markup_mentions_and_tracking_are_sanitized():
@@ -225,6 +224,22 @@ def test_a_feed_compressed_against_the_request_is_read():
 def test_a_body_that_cannot_be_unpacked_within_the_limit_is_an_error(body, encoding):
     receipt = fetch_feed(spec(), connection_factory=answering(body, encoding), parser=parse_feed, max_bytes=MAX_FEED_BYTES)
     assert receipt == {"ok": False, "error": "feed_parse_or_policy_error"}
+
+
+def test_a_feed_without_one_usable_entry_is_an_error():
+    at = datetime(2026, 12, 29, 5, tzinfo=UTC)
+    moved = rss(at).replace(b"https://example.org/", b"https://example.net/")
+    unlinked = rss(at).replace(b"link>", b"address>")
+    for body in (moved, unlinked):
+        receipt = fetch_feed(spec(), connection_factory=answering(body), parser=parse_feed)
+        assert receipt == {"ok": False, "error": "feed_parse_or_policy_error"}
+    # One article on another site is left out and the rest are read. No post of the chosen category and an empty feed
+    # are ordinary too.
+    item = moved[moved.index(b"<item>"):moved.index(b"</item>") + len(b"</item>")]
+    entries, skipped = parse_feed(rss(at).replace(b"<item>", item + b"<item>", 1), spec())
+    assert [entry["url"] for entry in entries] == ["https://example.org/new"] and skipped == 1
+    assert parse_feed(rss(at), spec(categories=["Engineering"])) == ([], 1)
+    assert parse_feed(b"<rss><channel></channel></rss>", spec()) == ([], 0)
 
 
 def test_baseline_duplicates_edits_and_old_entries_do_not_repost(tech):
