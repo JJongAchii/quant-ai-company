@@ -23,9 +23,28 @@
 
 등록 소스는 `src/quant_company/tech_feed/sources.json`에 있다. OpenAI, Google DeepMind, Hugging Face,
 Simon Willison, GitHub Engineering, DuckDB, PostgreSQL 릴리스, Cloudflare, Kubernetes, GeekNews,
-NAVER D2, 토스 기술 블로그의 12개다. OpenAI는 기술 관련 분류, NAVER D2는 `/helloworld/` 및
-`FE News` 제목만 전달한다. 분야는 소스에 부여한 표시이며 개별 글을 AI로 분류한 결과가 아니다.
+NAVER D2, 토스 기술 블로그의 12개다. OpenAI는 기술 관련 분류, GitHub는 `Engineering` 분류, NAVER D2는
+`/helloworld/` 및 `FE News` 제목만 전달한다. 분야는 소스에 부여한 표시이며 개별 글을 AI로 분류한 결과가 아니다.
 원문 소스의 주장·설명을 그대로 소개하는 링크 피드이며 독립적으로 검증한 뉴스라는 표시는 붙이지 않는다.
+
+## Insight Invest에 싣기
+
+`TECH_FEED_ENABLED`와 `INSIGHT_MARKET_BUCKET`이 함께 있으면 `news-worker`의 `insight-tech-publication` 루프가 5분마다
+모인 글을 `app/market_desk/tech.json`으로 쓴다. Insight Invest 뉴스 화면의 `테크 피드` 탭이 이 파일을 읽는다
+([ADR 0056](adr/0056-tech-feed-read-in-insight.md), [게시 신원과 권한](runbooks/insight-market-desk.md)).
+
+- 최근 7일 동안 받은 글을 받은 시각의 역순으로 최대 600건 싣는다. 받을 때 이미 발행 72시간이 지난 글과 날짜 없는 글은 뺀다.
+  발행 시각이 미래인 글은 그 시각이 지난 뒤에 싣는다. 한 주소가 두 피드에 있으면 먼저 받은 쪽만 싣는다.
+- Slack 발송 여부와 무관하다. 기준점으로 등록한 글과 미리보기 중 받은 글도 위 조건에 맞으면 싣는다.
+- Slack 발송만 끄려면 `TECH_FEED_ENABLED=true`는 두고 `TECH_FEED_PUBLISH_ENABLED=false`로 바꾼다. 수집과 이 파일은 계속된다.
+  다시 `true`로 바꾸면 그 뒤에 받은 글부터 Slack으로 간다.
+- 성공한 수집이 한 번도 없으면 파일을 쓰지 않는다. 쓰기가 거절되면 `news-worker` 로그에 이 루프의 실패가 남고 5분 뒤 다시 시도한다.
+
+### 끊긴 소스
+
+어떤 소스가 24시간 넘게 성공하지 못하면 탭에 그 이름과 마지막으로 받은 시각이 보인다. `tech-feed status`에서도 소스별 마지막
+성공과 오류를 볼 수 있다. 수집기는 다른 호스트로 넘기는 응답을 따라가지 않으므로 피드 주소가 바뀌면 `feed_parse_or_policy_error`로
+남는다. 새 주소를 직접 확인해 `sources.json`에 등록하고 `tech-feed probe`로 읽히는지 본 뒤 릴리스한다.
 
 ## 연결
 
@@ -81,7 +100,7 @@ Slack은 이 자동 검사에서 모의 HTTP이며 실제 Slack 검사로 해석
 HTTP 429는 같은 메시지 ID로 지연 재시도한다. 타임아웃·서버 5xx·성공 응답의 ts 누락·전송 중 프로세스
 종료는 `uncertain`으로 보존하고 자동 재발송하지 않는다. 운영자가 Slack 기록과 저장 영수증을 대조한다.
 정확히 한 번 전달을 보장하지 않는다. 소스/권한/정책 변경과 72시간 만료는 전송 직전 다시 검사한다.
-중지하려면 두 활성화 설정을 false로 바꾼다. 이미 네트워크로 전송 중인 요청은 취소할 수 없다.
+수집까지 모두 중지하려면 두 활성화 설정을 false로 바꾼다. 이미 네트워크로 전송 중인 요청은 취소할 수 없다.
 DB 테이블과 발송 영수증은 기존 회사 DB 백업에 포함된다.
 
 ## 2026-10-08 정책·전용 수집 worker 복구
