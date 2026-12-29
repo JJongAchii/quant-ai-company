@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import threading
 from datetime import date, time, timedelta
 from typing import Literal
 
@@ -8,6 +9,7 @@ from pydantic import AwareDatetime, BaseModel, FiniteFloat, ValidationError
 
 from ..briefing import schedule
 from ..contracts import ProviderFault, ProviderRequest
+from ..tech_feed.insight import edition as tech_edition
 from . import disclosures, editor, lead, note
 from .store import DeskStore
 
@@ -71,16 +73,25 @@ class BoardStorage:
             raise ValueError("oversize market observations")
         return json.loads(raw)
 
-    def write(self, board):
-        self.s3.put_object(Bucket=self.bucket, Key=PREFIX + "board.json", ContentType="application/json",
-                           Body=json.dumps(board, ensure_ascii=False, allow_nan=False).encode())
+    def write(self, value, name="board.json"):
+        self.s3.put_object(Bucket=self.bucket, Key=PREFIX + name, ContentType="application/json",
+                           Body=json.dumps(value, ensure_ascii=False, allow_nan=False).encode())
 
 
 class MarketDesk:
     def __init__(self, company, provider, storage=None, filings=disclosures.recent, clock=schedule.utcnow):
         self.company, self.provider = company, provider
         self.store, self.storage = DeskStore(company), storage
+        self.opening = threading.Lock()
         self.filings, self.clock = filings, clock
+
+    def open_storage(self):
+        """One client for the board and the tech feed, whose loops start together: this worker's memory is tight."""
+        with self.opening:
+            if self.storage is None:
+                settings = self.company.settings
+                self.storage = BoardStorage(settings.insight_market_bucket, settings.insight_market_credential_endpoint)
+            return self.storage
 
     def session(self, at):
         local = at.astimezone(schedule.KST)
@@ -108,9 +119,7 @@ class MarketDesk:
     def collect(self):
         at = self.clock()
         active = self.session(at)
-        if self.storage is None:
-            settings = self.company.settings
-            self.storage = BoardStorage(settings.insight_market_bucket, settings.insight_market_credential_endpoint)
+        storage = self.open_storage()
         market = None
         try:
             market = self.read_market(at)
@@ -123,13 +132,24 @@ class MarketDesk:
                 filings_at = at.isoformat()
             except Exception as exc:
                 LOG.warning("Market desk disclosures unavailable: %s", type(exc).__name__)
-        self.store.publish(at, market, filings, filings_at, active, self.storage.write)
+        self.store.publish(at, market, filings, filings_at, active, storage.write)
         local = at.astimezone(schedule.KST)
         frequent = local.weekday() < 5 and time(6, 30) <= local.time() < time(20, 30)
         return {"state": "published", "active": active, "next_delay": 300 if frequent else 1800}
 
     async def tick(self):
         return await asyncio.to_thread(self.collect)
+
+    def write_tech(self):
+        value = tech_edition(self.company.db, self.clock())
+        if value is None:
+            return {"state": "waiting"}
+        self.open_storage().write(value, "tech.json")
+        return {"state": "published", "items": len(value["items"])}
+
+    async def publish_tech(self):
+        """The tech feed for Insight's news page: its own file, so neither publication can stop the other."""
+        return await asyncio.to_thread(self.write_tech)
 
     async def write_article(self):
         at = self.clock()
