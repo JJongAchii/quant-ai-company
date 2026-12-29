@@ -23,6 +23,7 @@
    | --- | --- |
    | `s3:GetObject` | `arn:aws:s3:::insight-invest-datalake/app/market_desk/input.json` |
    | `s3:PutObject` | `arn:aws:s3:::insight-invest-datalake/app/market_desk/board.json` |
+   | `s3:PutObject` | `arn:aws:s3:::insight-invest-datalake/app/market_desk/tech.json` |
 
 5. 첫 `board.json`에서 브리핑의 발송 시각과 홈의 로그인된 조회 결과를 대조한다. 대표 해설은
    거래일, 원문 기준 시각, 실제 발행 시각과 인용 링크를 확인한다.
@@ -72,6 +73,12 @@ Insight Invest는 `news`가 있으면 그것으로 뉴스 화면을 만들고, �
 `publications`에서 새 글의 `venue`가 `insight`인지, 같은 글이 보드의 `news`에 있는지 확인한다. Slack
 뉴스 채널에 다시 올리려면 운영 릴리스 설정에 `NEWS_SLACK_DELIVERY_ENABLED=true`를 두고 릴리스한다.
 아침·마감 브리핑의 Slack 발송과 그 스레드에 이어지는 영상·뉴스레터 작업은 바뀌지 않는다.
+
+## 테크 피드
+
+`TECH_FEED_ENABLED`가 켜져 있으면 `insight-tech-publication` 루프가 5분마다 기술 블로그·커뮤니티의 최근 7일 글을 `tech.json`으로
+쓴다. 보드와 같은 신원과 S3 연결을 쓰고 모델 호출은 없다. 한쪽 쓰기가 실패해도 다른 쪽은 계속 나간다. 담는 기준, 끊긴 소스,
+Slack 발송 끄기는 [테크 피드 문서](../tech-feed.md#insight-invest에-싣기)에 있다.
 
 ## 장중 노트
 

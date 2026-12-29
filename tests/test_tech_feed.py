@@ -1,3 +1,5 @@
+import gzip
+import io
 import json
 from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
@@ -92,6 +94,16 @@ def test_catalog_and_source_filters():
     assert d2.selects("https://d2.naver.com/helloworld/1", "Technical article", [])
     assert d2.selects("https://d2.naver.com/news/1", "FE News 이번 달", [])
     assert not d2.selects("https://d2.naver.com/news/1", "Company event", [])
+    # GeekNews serves its feed from FeedBurner; its posts stay on its own site.
+    assert sources["geeknews"].feed_url == "https://feeds.feedburner.com/geeknews-feed"
+    assert sources["geeknews"].allows_article("https://news.hada.io/topic?id=1")
+    assert not sources["geeknews"].allows_article("https://feeds.feedburner.com/~r/geeknews-feed/1")
+    # GitHub's blog has one feed for everything; a post in a subsection also carries its section's name.
+    github = sources["github-engineering"]
+    assert github.feed_url == "https://blog.github.com/feed/"
+    post = "https://blog.github.com/engineering/dns/"
+    assert github.allows_article(post) and github.selects(post, "DNS", ["Engineering", "Architecture & optimization"])
+    assert not github.selects("https://blog.github.com/ai-and-ml/copilot/", "Copilot", ["AI & ML", "GitHub Copilot"])
 
 
 def test_atom_content_updated_date_and_plain_text_render():
@@ -111,7 +123,6 @@ def test_description_is_optional_bounded_and_never_invented():
     assert parse_feed(rss(at, body=""), spec())[0][0]["description"] == ""
     entry = parse_feed(rss(at, body="a" * 1000), spec())[0][0]
     assert len(entry["description"]) == 160 and entry["description"].endswith("…")
-    assert parse_feed(rss(at, url="https://evil.example.net/post"), spec()) == ([], 1)
 
 
 def test_markup_mentions_and_tracking_are_sanitized():
@@ -163,6 +174,72 @@ def test_transport_reuses_conditional_get_and_checks_redirect_hosts():
     assert sent[0]["If-None-Match"] == "etag"
     Response.status = 302
     assert not fetch_feed(spec(), connection_factory=Connection, parser=parse_feed)["ok"]
+
+
+def answering(body, encoding=None):
+    """A connection whose one GET is answered with this body."""
+    class Response:
+        status = 200
+
+        def __init__(self):
+            self.stream = io.BytesIO(body)
+
+        def getheader(self, key, default=None):
+            return encoding if key == "Content-Encoding" and encoding else default
+
+        def read1(self, size):
+            return self.stream.read(size)
+
+    class Connection:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def request(self, method, path, headers):
+            assert headers["Accept-Encoding"] == "identity"
+
+        def getresponse(self):
+            return Response()
+
+        def close(self):
+            pass
+
+    return Connection
+
+
+def test_a_feed_compressed_against_the_request_is_read():
+    """DeepMind's server now and then answers with gzip although the request asks for the plain feed."""
+    raw = rss(datetime(2026, 12, 29, 5, tzinfo=UTC))
+    plain, packed = (fetch_feed(spec(), connection_factory=answering(*body), parser=parse_feed)
+                     for body in ((raw,), (gzip.compress(raw), "gzip")))
+    assert packed["ok"] and [entry["title"] for entry in packed["entries"]] == ["New technical release"]
+    assert (packed["entries"], packed["sha256"], packed["bytes"]) == (plain["entries"], plain["sha256"], plain["bytes"])
+
+
+@pytest.mark.parametrize("body,encoding", [
+    (gzip.compress(b"<rss/>")[:-4], "gzip"),  # cut off in transit
+    (b"<rss/>", "gzip"),  # not compressed at all
+    (gzip.compress(b"<rss/>" + b" " * MAX_FEED_BYTES), "gzip"),  # small on the wire, over the limit once unpacked
+    (b"<rss/>", "br"),
+])
+def test_a_body_that_cannot_be_unpacked_within_the_limit_is_an_error(body, encoding):
+    receipt = fetch_feed(spec(), connection_factory=answering(body, encoding), parser=parse_feed, max_bytes=MAX_FEED_BYTES)
+    assert receipt == {"ok": False, "error": "feed_parse_or_policy_error"}
+
+
+def test_a_feed_without_one_usable_entry_is_an_error():
+    at = datetime(2026, 12, 29, 5, tzinfo=UTC)
+    moved = rss(at).replace(b"https://example.org/", b"https://example.net/")
+    unlinked = rss(at).replace(b"link>", b"address>")
+    for body in (moved, unlinked):
+        receipt = fetch_feed(spec(), connection_factory=answering(body), parser=parse_feed)
+        assert receipt == {"ok": False, "error": "feed_parse_or_policy_error"}
+    # One article on another site is left out and the rest are read. No post of the chosen category and an empty feed
+    # are ordinary too.
+    item = moved[moved.index(b"<item>"):moved.index(b"</item>") + len(b"</item>")]
+    entries, skipped = parse_feed(rss(at).replace(b"<item>", item + b"<item>", 1), spec())
+    assert [entry["url"] for entry in entries] == ["https://example.org/new"] and skipped == 1
+    assert parse_feed(rss(at), spec(categories=["Engineering"])) == ([], 1)
+    assert parse_feed(b"<rss><channel></channel></rss>", spec()) == ([], 0)
 
 
 def test_baseline_duplicates_edits_and_old_entries_do_not_repost(tech):

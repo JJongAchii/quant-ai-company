@@ -67,6 +67,8 @@ array of `Role` objects, packaged in `src/quant_company/`.
 - Separate PostgreSQL `tech_feed_*` state and a `tech-feed` loop (in `tech-feed-worker`, or in `worker`
   without `TECH_FEED_DEDICATED_WORKER`). Uses the dedicated `tech_scout` credential and the existing outbox with
   message kind `tech_feed`; queued legacy Reporter deliveries migrate before sending.
+- With `INSIGHT_MARKET_BUCKET` set, `news-worker` also writes the last seven days' posts to Insight Invest's
+  `app/market_desk/tech.json` every five minutes, whether or not Slack delivery is on (docs/adr/0056).
 - No ProviderRequest, turns, model budgets, automatic summaries/translations or interactive Tech Scout calls.
 - See [tech-feed](docs/tech-feed.md) for first-sync, freshness, delivery window and uncertainty semantics.
 

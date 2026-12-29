@@ -5,6 +5,7 @@ import http.client
 import re
 import ssl
 import time
+import zlib
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from urllib.parse import parse_qsl, quote, urlencode, urljoin, urlsplit, urlunsplit
@@ -79,6 +80,15 @@ def parse_feed(raw, source):
     return result, skipped + max(0, len(entries)-200)
 
 
+def gunzip(raw, limit):
+    """The whole body, or an error: one cut off in transit or larger than the limit never reaches its end."""
+    body = zlib.decompressobj(wbits=31)
+    data = body.decompress(raw, limit + 1)
+    if not body.eof or len(data) > limit:
+        raise ValueError("truncated_or_oversized_feed")
+    return data
+
+
 def fetch_feed(source, etag=None, modified=None, *, connection_factory=PublicConnection, parser=parse_feed,
                max_bytes=MAX_BYTES):
     current = source.feed_url
@@ -109,7 +119,9 @@ def fetch_feed(source, etag=None, modified=None, *, connection_factory=PublicCon
                     return {"ok": True, "not_modified": True, "entries": []}
                 if response.status != 200:
                     return {"ok": False, "error": "http_status", "http_status": response.status}
-                if response.getheader("Content-Encoding", "identity").lower() != "identity":
+                encoding = response.getheader("Content-Encoding", "identity").lower()
+                # Some servers now and then compress although the request asks for the plain feed.
+                if encoding not in {"identity", "gzip"}:
                     raise ValueError("unsupported_feed_encoding")
                 raw = bytearray()
                 while len(raw) <= max_bytes:
@@ -122,7 +134,8 @@ def fetch_feed(source, etag=None, modified=None, *, connection_factory=PublicCon
                     if not chunk:
                         break
                     raw.extend(chunk)
-                entries, skipped = parser(bytes(raw), source)
+                raw = gunzip(raw, max_bytes) if encoding == "gzip" else bytes(raw)
+                entries, skipped = parser(raw, source)
                 return {"ok": True, "entries": entries, "skipped": skipped,
                         "etag": (response.getheader("ETag") or "")[:500],
                         "modified": (response.getheader("Last-Modified") or "")[:200],
@@ -132,7 +145,7 @@ def fetch_feed(source, etag=None, modified=None, *, connection_factory=PublicCon
         raise ValueError("too_many_feed_redirects")
     except ssl.SSLCertVerificationError:
         return {"ok": False, "error": "feed_tls_verification_failed"}
-    except (ValueError, UnicodeError, ET.ParseError):
+    except (ValueError, UnicodeError, ET.ParseError, zlib.error):
         return {"ok": False, "error": "feed_parse_or_policy_error"}
     except (OSError, http.client.HTTPException):
         return {"ok": False, "error": "feed_network_unavailable"}

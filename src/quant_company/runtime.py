@@ -126,6 +126,8 @@ def news_loops(company, provider=None):
             Loop("insight-institution-fallback", institutions.tick, timeout=420, lane=model,
                  delay=lambda result: max(60, (result or {}).get("retry_after") or 0)),
         ]
+        if settings.tech_feed_enabled:
+            loops.append(Loop("insight-tech-publication", desk.publish_tech, timeout=120, delay=300))
     if settings.company_news_enabled:
         collector = NewsCollector(company)
 

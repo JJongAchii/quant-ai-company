@@ -57,6 +57,7 @@ KRX 거래일마다 커밋된 아침(AM)·마감(PM) 브리핑으로 읽기 쉬�
 별도 구독 기능을 추가했습니다. 12개 소스를 10분 대기 간격으로 수집하고 KST 06~24시에 한 건씩
 발송하며, 발송 전용 **Tech Scout** Slack 앱과 기존 DB를 사용합니다. Tech Scout는
 대화형 직원이나 AI 봇이 아니며 `chat:write`만 갖습니다. 초기 활성화 기본값은 꺼짐입니다.
+모은 글은 Insight Invest 뉴스 화면의 `테크 피드` 탭에도 싣습니다.
 [설정·데모·복구](docs/tech-feed.md), [검증 및 운영 상태](docs/project/TECH-FEED-VALIDATION.md)를 참고하세요.
 
 `trend-feed`는 Google 한국 검색 트렌드·네이버 추이·허용 언론 원문을 모아 **08:00·14:00·20:00 KST에 비스포츠 10개 목표**를

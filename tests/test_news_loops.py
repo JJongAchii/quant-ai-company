@@ -44,6 +44,17 @@ def test_news_worker_runs_a_loop_only_for_each_enabled_feature(company):
 
 
 @pytest.mark.integration
+def test_the_tech_feed_reaches_insight_only_where_it_is_collected_and_the_board_is_published(company):
+    name = "insight-tech-publication"
+    assert name not in flags(company, tech_feed_enabled=True, insight_market_bucket="")
+    assert name not in flags(company, tech_feed_enabled=False, insight_market_bucket="example")
+    assert name in flags(company, tech_feed_enabled=True, insight_market_bucket="example")
+    loop = by_name(news_loops(company), name)
+    # No model writes it, so it never waits for the model lane. A refused write is tried again at the next round.
+    assert loop.lane is None and loop.wait({"state": "published"}) == loop.wait(None) == 300
+
+
+@pytest.mark.integration
 async def test_every_news_worker_model_call_shares_one_lane_and_collectors_do_not(company):
     flags(company, company_news_enabled=True, news_search_enabled=True, briefing_enabled=True,
           trend_feed_enabled=True, trend_feed_publication_hours=[8, 14, 20])
