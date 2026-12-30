@@ -102,10 +102,10 @@ class Settings(BaseSettings):
     # preset named by video_voice, which then only labels the receipts. Frozen into each new job's policy.
     video_voice_id: str = Field(default="", pattern=r"^[A-Za-z0-9_-]{0,64}$")
     # Script and review run on the isolated Claude subscription runtime, never the Codex lane.
-    video_model: Literal["claude-opus-5", "claude-opus-5-5"] = "claude-opus-5-5"
+    video_model: Literal["claude-opus-5", "claude-opus-5-5", "claude-opus-5-6"] = "claude-opus-5-6"
     # Frozen into each new job's policy; jobs created before keep the effort they were requested with.
     # Script writing and card fixes use video_reasoning_effort; the script review and final screen review use
-    # video_review_effort (owner decision 2026-10-12: script xhigh, reviews max, both on Opus 5.5).
+    # video_review_effort (owner decision 2026-10-12: script xhigh, reviews max; both on Opus 5.6 since 2026-12-30).
     video_reasoning_effort: Literal["high", "xhigh", "max"] = "xhigh"
     video_review_effort: Literal["high", "xhigh", "max"] = "max"
     # Runway MCP generate_speech models confirmed in its tools/list schema (2026-10-12); frozen into each new job.
@@ -187,9 +187,9 @@ class Settings(BaseSettings):
     briefing_kr_close_basis: str = "regular"
     analyst_signals_enabled: bool = False
     # The model of the signal turns alone; "" keeps the Analyst's own binding. Opus since 2026-12-07 (owner: Fable is too
-    # expensive): Fable needs the second CLI (claude-next), and it logged the shared subscription login out three times.
-    # It applies while model assignments are on (model_policy.selection reads a task's own selection then).
-    analyst_signals_model: str = "claude-opus-5-5"
+    # expensive), 5.6 since 2026-12-30. It applies while model assignments are on (model_policy.selection reads a task's
+    # own selection then).
+    analyst_signals_model: str = "claude-opus-5-6"
     analyst_signals_effort: str = "high"
     tech_feed_enabled: bool = False
     tech_feed_publish_enabled: bool = False

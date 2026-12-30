@@ -199,7 +199,7 @@ def assess(row, folder):
 async def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--inputs", type=Path, default=DEFAULT_INPUTS)
-    parser.add_argument("--claude", required=True, help="the Claude CLI to run (production pins 2.1.280)")
+    parser.add_argument("--claude", required=True, help="the Claude CLI to run (production pins claude_runner.CLI_VERSION)")
     parser.add_argument("--assess-only", action="store_true")
     args = parser.parse_args()
     rows = json.loads(args.inputs.read_text())

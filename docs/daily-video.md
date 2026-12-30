@@ -268,7 +268,7 @@ flowchart LR
 ## 비용과 계정
 
 대본 작성(`video_plan_v1`)과 별도 검토(`video_review_v1`)는 서버의 기존 Claude 구독 실행기
-([Claude runtime](claude-runtime.md), Pro/Max 공식 로그인, `claude-opus-5-5`, 대본 xhigh·검토 max, Claude Code 2.1.280)에서 실행한다. Codex runtime으로
+([Claude runtime](claude-runtime.md), Pro/Max 공식 로그인, `claude-opus-5-6`, 대본 xhigh·검토 max)에서 실행한다. Codex runtime으로
 자동 전환하지 않으며 Codex는 영상 계약을 받지 않는다. 실행기는 요청 계약에 맞는 JSON schema만
 `--json-schema`로 전달하고 도구·MCP·세션 저장 없이 한 번 실행한다. 직원 독립 검토와 같은 단일 실행 lane과
 구독 한도를 공유한다. lane 사용 중(`busy`)이나 구독 한도 소진(`quota`)은 실행 전 거절이므로 호출 예약을
@@ -427,7 +427,7 @@ docker compose -f deploy/compose.yaml -f deploy/video.compose.yaml exec video-wo
 | `VIDEO_YOUTUBE_CHANNEL_ID` | 빈 값 | 명시적 해당 채널 ID |
 | `VIDEO_MONTHLY_CREDIT_LIMIT` | 1500 | 예약/불확실 요청을 포함한 KST 월 한도 |
 | `VIDEO_EPISODE_CREDIT_LIMIT` | 100 | 수정본을 포함한 회차 한도 |
-| `VIDEO_MODEL` | claude-opus-5-5 | Claude 구독 대본·검토 모델(`claude-opus-5` 또는 `claude-opus-5-5`만 허용). 새 작업의 policy에 고정 |
+| `VIDEO_MODEL` | claude-opus-5-6 | Claude 구독 대본·검토 모델(`claude-opus-5-6`, `claude-opus-5-5`, `claude-opus-5`만 허용). 새 작업의 policy에 고정 |
 | `VIDEO_REASONING_EFFORT` | xhigh | 대본 작성·화면 카드 수정의 추론 강도(high/xhigh/max). 새 작업의 policy에 고정 |
 | `VIDEO_REVIEW_EFFORT` | max | 대본 검토·최종 화면 검수·채널 전략 리포트의 추론 강도. 새 작업의 policy에 고정(이전 작업은 단일 강도 유지) |
 | `VIDEO_MODEL_RUNTIME_URL` | http://claude-runtime:8080 | 기존 Claude 실행기 내부 주소 |

@@ -14,7 +14,7 @@
 
 ## 결정
 
-- **Claude는 Opus 5.5와 Sonnet 5.5다.** 요청에 고정된 모델로 공급자를 고르고, 장애가 나도 다른 공급자로 다시 실행하지 않는다.
+- **Claude는 Opus 5.5와 Sonnet 5.5다**(2026-12-30부터 Opus는 5.6, [ADR 0058](0058-one-claude-cli-and-opus-5-6.md)). 요청에 고정된 모델로 공급자를 고르고, 장애가 나도 다른 공급자로 다시 실행하지 않는다.
 - **회사 업무는 모두 자기 실행 자리를 쓴다.** Codex와 같은 접두사·잠금 이름(`.runtime-brief.lock`, `.runtime-news.lock`,
   `.runtime-quant.lock`)에 직원·연구용 `.runtime-company.lock`을 더한다. 원래 `.runtime.lock`은 영상과 메일만 쓴다.
   영상은 어떤 회사 업무도 기다리지 않는다(소유자 2026-11-17: "절대로 영상이 안나오거나 밀리거나 하면 안된다").

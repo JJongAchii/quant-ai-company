@@ -34,6 +34,7 @@ from quant_company.providers.claude_runner import (
 )
 from quant_company.providers.client import wire_payload
 from quant_company.providers.codex_runner import ProcessRunner, request_digest
+from quant_company.providers.routing import CLAUDE_OPUS_IDS
 
 from .newsletter_fixtures import v5_draft
 from .test_claude_runtime import fake_claude  # noqa: F401 - the fake CLI fixture drives the subscription path
@@ -42,7 +43,8 @@ from .test_claude_runtime import fake_claude  # noqa: F401 - the fake CLI fixtur
 def test_cost_uses_all_four_token_kinds():
     usage = {"input_tokens": 1_000_000, "output_tokens": 1_000_000,
              "cache_creation_input_tokens": 1_000_000, "cache_read_input_tokens": 1_000_000}
-    assert cost_usd("claude-opus-5-5", usage) == pytest.approx(4 + 20 + 5 + 0.20)
+    for model in CLAUDE_OPUS_IDS:  # an Opus without a price would never take the credit lane
+        assert cost_usd(model, usage) == pytest.approx(4 + 20 + 5 + 0.20)
     assert cost_usd("claude-opus-5", usage) == pytest.approx(5 + 25 + 6.25 + 0.50)
 
 

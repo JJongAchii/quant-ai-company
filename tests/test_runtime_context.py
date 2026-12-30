@@ -87,6 +87,6 @@ def test_background_requests_are_visible_without_activating_quant_engineer():
     assert background["maintainer"]["model"] == company.roles["engineer"].model
     assert background["maintainer"]["reasoning_effort"] == "max"
     assert background["independent_explanation_reviewer"] == {
-        "model": "claude-opus-5", "reasoning_effort": "max", "enabled": True}
+        "model": "claude-opus-5-6", "reasoning_effort": "max", "enabled": True}
     company.roles["engineer"].reasoning_effort = "high"
     assert company.runtime_context()["background_model_requests"]["maintainer"]["reasoning_effort"] == "high"

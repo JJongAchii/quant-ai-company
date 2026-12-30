@@ -162,7 +162,7 @@ def test_flush_transaction_freezes_source_and_enqueues_once(brief, video):  # no
     assert job['source_digest'] == digest(job['source'])
     assert job['state'] == 'queued'
     assert job['policy']['workspace_id'] == 123
-    assert job['policy']['model'] == 'claude-opus-5-5' and job['policy']['effort'] == 'xhigh'
+    assert job['policy']['model'] == 'claude-opus-5-6' and job['policy']['effort'] == 'xhigh'
     assert job['policy']['review_effort'] == 'max'
     assert job['policy']['speech_model'] == 'eleven_v4'
     brief[0].flush()
@@ -545,7 +545,7 @@ async def test_busy_before_execution_refunds_allowance_and_defers_same_request(b
     provider = SimulatedProvider()
     assert (await VideoRunner(store.company, provider=provider).tick())['state'] == 'reviewing'
     assert provider.calls[0].request_id == f"video-{job['id']}-plan"
-    assert provider.calls[0].model == 'claude-opus-5-5' and provider.calls[0].output_contract == 'video_plan_v1'
+    assert provider.calls[0].model == 'claude-opus-5-6' and provider.calls[0].output_contract == 'video_plan_v1'
 
 
 async def test_claude_quota_before_execution_defers_without_spending_allowance(brief, video):  # noqa: F811
@@ -991,7 +991,7 @@ async def test_script_and_review_efforts_are_frozen_separately(brief, video):  #
     await VideoRunner(store.company, provider=provider).tick()
     await VideoRunner(store.company, provider=provider).tick()
     assert [(c.output_contract, c.reasoning_effort, c.model) for c in provider.calls] == [
-        ('video_plan_v1', 'xhigh', 'claude-opus-5-5'), ('video_review_v1', 'max', 'claude-opus-5-5')]
+        ('video_plan_v1', 'xhigh', 'claude-opus-5-6'), ('video_review_v1', 'max', 'claude-opus-5-6')]
     legacy = {**store.get(job['id']), 'policy': {**job['policy'], 'effort': 'max'}}
     legacy['policy'].pop('review_effort')
     request_effort = legacy['policy'].get('review_effort', legacy['policy'].get('effort'))

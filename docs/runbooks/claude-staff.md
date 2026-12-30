@@ -1,7 +1,7 @@
 # 뉴스·브리핑·영상을 제외한 Claude 직원 배정
 
 사용자의 2026-11-16 요청을 구현한다. 일반 직원의 **새 요청**을(Quant Scout는 2026-11-17 편집 배정으로 옮김)
-`claude-opus-5-5` 구독 실행기로 보낸다. 추론 강도와 직원 활성 여부는 현재 배정을 유지한다.
+`claude-opus-5-6` 구독 실행기로 보낸다(2026-12-30까지는 `claude-opus-5-5`). 추론 강도와 직원 활성 여부는 현재 배정을 유지한다.
 이는 모델 품질 비교 결과나 Plus 무대기 운영의 증명이 아니다.
 
 | 전환 대상 | 현재 정책 #2의 강도 |
@@ -51,7 +51,7 @@ Tech Scout와 Trend Scout의 자체 모델 호출은 추가하지 않는다.
 }
 ```
 
-preview는 12개 대상, 기존·신규 bindings, 보존 대상, 활성 직원 목록, `plan_digest`를 반환한다.
+preview는 11개 대상, 기존·신규 bindings, 보존 대상, 활성 직원 목록, `plan_digest`를 반환한다.
 모델을 호출하거나 Slack 메시지를 만들지 않는다. 현재 정책이 #2가 아니면 거절하므로 새 상태부터 확인한다.
 
 검토한 preview의 digest를 넣어 적용한다.
@@ -70,8 +70,14 @@ preview는 12개 대상, 기존·신규 bindings, 보존 대상, 활성 직원 �
 `GET /v1/model-assignments`와 `GET /v1/agents`로 결과를 확인한다.
 
 적용 후 실제로 승인된 작은 일반 업무와 Quant 호출에서 request ID, provider=`claude`,
-actual_model=`claude-opus-5-5`, billing_mode=`subscription`을 확인한다. 동작 검증용 Slack 메시지를 별도로
+actual_model=`claude-opus-5-6`, billing_mode=`subscription`을 확인한다. 동작 검증용 Slack 메시지를 별도로
 생성했다면 그 사실을 기록한다. 새 계약의 실제 Claude 호출을 확인하기 전에는 운영 검증 완료라고 표시하지 않는다.
+
+## 모델 버전만 올릴 때
+
+배정에는 그때의 모델 ID가 저장되므로 코드의 기본 Opus가 바뀌어도 직원은 이전 버전으로 계속 돈다. 릴리스 뒤 같은 요청을 새 `operation_id`와
+현재 revision으로 다시 보내면 대상 11명이 지금 강도 그대로 새 버전으로 한 번에 바뀐다. Quant Scout와 뉴스·브리핑 배정은 그대로다.
+이미 이어지고 있는 대화는 처음 고른 버전으로 끝난다.
 
 ## 복원
 

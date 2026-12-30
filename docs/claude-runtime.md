@@ -72,6 +72,16 @@ CLI가 거절했는지는 확인하지 못했다. 확정되지 않은 실행의 
 컨테이너 상한은 예약 용량이 아니므로 실행 중 가용 메모리/OOM을 확인한다. 새 서버·상위 요금제로
 자동 변경하지 않는다. 구독 한도는 개인 Claude 사용과 공유하며 고정된 일일 호출량을 보장하지 않는다.
 
+## 모델 되돌리기
+
+Opus 5.6에 문제가 있으면 CLI와 이미지는 그대로 두고 모델만 5.5로 바꾼다. 이미 저장된 요청은 처음 고른 모델로 끝난다.
+
+| 일 | 바꾸는 곳 |
+|---|---|
+| 뉴스, 직원 | 소유자가 `#ai-account-switch`에서 `모델 배정 복원 <번호>` 또는 `모델 지정 <담당> claude-opus-5-5 <강도>` |
+| 영상, Shorts, 썸네일, 메일, 성과 분석 | 배포 운영자가 `runtime.env`에 `VIDEO_MODEL=claude-opus-5-5`. 새로 시작하는 영상부터 적용 |
+| 매매 신호 | 배포 운영자가 `runtime.env`에 `ANALYST_SIGNALS_MODEL=claude-opus-5-5` |
+
 ## API 크레딧 레인 (ADR 0048)
 
 Max 20x 구독자에게 주는 월 $200 API 크레딧(Console 조직에 들어가며 주기마다 사라지고, 구독 로그인 사용에는 쓰이지 않는다)을
@@ -102,14 +112,18 @@ Max 20x 구독자에게 주는 월 $200 API 크레딧(Console 조직에 들어�
   CLI 칸을 기다리지 않는다([ADR 0051](adr/0051-editorial-desk-on-claude-slots.md),
   [ADR 0053](adr/0053-email-own-claude-slot.md)). CLI가 최대 일곱 동시에 돌므로(브리핑이 Codex인 동안은 여섯)
   `CLAUDE_MEMORY_LIMIT=2048m`이다.
-- Analyst 매매 신호는 2026-12-07부터 Opus 5.5(`claude-opus-5-5`)로 돈다. 2026-11-24~12-07에는 Fable 5.2였다
-  ([ADR 0052](adr/0052-analyst-daily-trading-signals.md)). 지금 기본 설정으로는 모든 Claude 요청이 2.1.280 하나로 돈다.
-  - 고정한 CLI 2.1.280은 Fable을 `unrecognized_model`로 거절한다. 그래서 이미지에 2.1.328이 `/usr/local/bin/claude-next`로 하나
-    더 있다. 리눅스 x86_64 바이너리 SHA-256까지 고정한다.
-  - Fable 요청만 그 바이너리로 실행한다(`claude_runner.cli`). 사전 점검도 그 바이너리의 정확한 버전(2.1.328)과 구독 로그인을 본다.
-  - 두 CLI는 같은 로그인 디렉터리(`CLAUDE_CONFIG_DIR`)를 쓴다. 15시 신호가 2.1.328로 돈 직후 2.1.280이 처음 돌 때
-    `authentication_failed`를 받고 로그인이 지워졌다(12/1, 12/3, 12/4. 11/25 전에는 없었다). 바뀔 때마다 두 버전이
-    `.claude.json`의 `migrationVersion`을 14↔15로 서로 고쳐 쓴다. Fable을 다시 쓰려면 먼저 이 충돌을 풀어야 한다.
+- **CLI는 하나다**([ADR 0058](adr/0058-one-claude-cli-and-opus-5-6.md)). 모든 Claude 요청이 2.1.358로 돈다. 모델은 Opus 5.6(`claude-opus-5-6`)이 기본이고,
+  Opus 5.5, Sonnet 5.5, Fable 5.2도 같은 CLI로 돈다. Opus 5.6은 2.1.354 이상이 필요하다.
+  - 버전이 다른 두 CLI가 같은 로그인 디렉터리(`CLAUDE_CONFIG_DIR`)를 쓰면 로그인이 지워진다. 2.1.328이 돈 뒤 2.1.280이 처음 돌 때
+    `authentication_failed`를 받고 지워졌다(12/1, 12/3, 12/4). 두 버전은 `.claude.json`의 `migrationVersion`을 14↔15로 서로
+    고쳐 썼다. 그래서 CLI를 하나 더 넣거나 낮은 버전으로 되돌리지 않는다.
+  - 모델이 문제면 배정이나 설정으로 이전 모델을 고른다. CLI는 그대로 둔다([모델 되돌리기](#모델-되돌리기)).
+  - CI `claude-protocol`이 릴리스와 같은 Linux 실행 파일을 이 컨테이너와 같은 제한에서 먼저 돌린다. 로컬에서는
+    `CLAUDE_CLI_PROBE=1 CLAUDE_BIN=<2.1.358 경로> uv run pytest -q tests/test_claude_cli_probe.py`이고, 로그인도 추론도 쓰지 않는다.
+  - 릴리스가 중간에 실패해 이전 이미지로 돌아가면 낮은 CLI가 다시 돈다. 이때는 `claude-login.sh status`로 로그인을 확인하고, 풀렸으면
+    다시 로그인한다.
+- Analyst 매매 신호는 `ANALYST_SIGNALS_MODEL`(기본 Opus 5.6)로 돈다. 2026-11-24~12-07에는 Fable 5.2였다
+  ([ADR 0052](adr/0052-analyst-daily-trading-signals.md)).
 - CLI가 알려 주는 구독 사용률(`rate_limit_event`)은 마지막 값만 `jobs/.subscription.json`에 남는다. 숫자와 짧은 코드뿐이다.
   호스트 수집기가 읽어 `상태`의 'Claude 구독' 줄과 80%·95%·한도 거절 경보가 된다.
 - 메일은 2026-11-20부터 영상에 칸을 양보하지 않는다(자기 칸이 있으므로 `yield_to_video`를 없앴다). 대체 글로 바뀐
@@ -156,7 +170,7 @@ Max 20x 구독자에게 주는 월 $200 API 크레딧(Console 조직에 들어�
 
 `POST https://api.anthropic.com/v1/messages`를 `httpx`로 스트리밍한다(새 라이브러리 없음). `x-api-key`는 요청 때 파일
 (`/run/secrets/claude_api_key`)에서 읽어 헤더에만 쓰고, 환경변수·로그·영수증·오류 문구에는 남기지 않는다. CLI 실행 환경에는 넘기지 않는다.
-effort는 `output_config.effort`로 항상 명시한다(빠뜨리면 Opus 5.5는 `medium`으로 돈다). 프롬프트 캐시(`cache_control`)는 쓰지 않는다.
+effort는 `output_config.effort`로 항상 명시한다(빠뜨리면 Opus 5.5와 5.6은 `medium`으로 돈다). 프롬프트 캐시(`cache_control`)는 쓰지 않는다.
 7일 영수증에서 캐시 읽기는 저장의 6%였고 저장 단가가 입력보다 25% 비싸서 안 쓰는 쪽이 싸다.
 
 결과는 API의 엄격 JSON 출력(`output_config.format`)이 아니라 `StructuredOutput` 도구 하나로 받는다. 엄격 출력은 우리 계약 스키마가 쓰는
@@ -166,10 +180,11 @@ effort는 `output_config.effort`로 항상 명시한다(빠뜨리면 Opus 5.5는
 `uncertain`이다. 예약액을 쓴 것으로 치고 30분 쉬며, 그 요청 ID는 다시 실행하지 않는다.
 `max_tokens`는 메일, 성과 분석, 답변, 브리핑 검토가 64,000, 그 밖의 계약이 128,000이다.
 
-단가(100만 토큰당 USD, 긴 문맥 할증 없음). 출처: https://platform.claude.com/docs/en/about-claude/pricing (2026-10-23 확인). 값은 `providers/claude_api.py`의 `PRICES`다.
+단가(100만 토큰당 USD, 긴 문맥 할증 없음). 출처: https://platform.claude.com/docs/en/about-claude/pricing (2026-12-30 확인). 값은 `providers/claude_api.py`의 `PRICES`다.
 
 | 모델 | 입력 | 출력 | 캐시 저장(5분) | 캐시 읽기 |
 |---|---|---|---|---|
+| `claude-opus-5-6` | 4 | 20 | 5 | 0.20 |
 | `claude-opus-5-5` | 4 | 20 | 5 | 0.20 |
 | `claude-opus-5` | 5 | 25 | 6.25 | 0.50 |
 

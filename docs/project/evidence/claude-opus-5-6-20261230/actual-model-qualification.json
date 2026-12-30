@@ -1,0 +1,1116 @@
+{
+ "date": "2026-12-30",
+ "cli_version": "2.1.358",
+ "platform": "macOS build of the pinned version; the Linux build runs in CI claude-protocol",
+ "login": "a development login, never the one stored on the production runtime",
+ "messages_sent": 0,
+ "production_writes": 0,
+ "calls": 65,
+ "api_price_of_all_calls_usd": 35.44,
+ "macos_peak_mib_of_one_cli_process": 174,
+ "news_summary": {
+  "review": {
+   "claude-opus-5-6": {
+    "inputs": 16,
+    "accepted": 13
+   },
+   "claude-opus-5-5": {
+    "inputs": 16,
+    "accepted": 14
+   },
+   "production gpt-6.1-sol": {
+    "inputs": 16,
+    "accepted": 13
+   }
+  },
+  "trend": {
+   "claude-opus-5-6": {
+    "inputs": 5,
+    "accepted": 5
+   },
+   "claude-opus-5-5": {
+    "inputs": 5,
+    "accepted": 5
+   },
+   "production gpt-6.1-sol": {
+    "inputs": 5,
+    "accepted": 5
+   }
+  }
+ },
+ "script_phase_of_whole_episodes": {
+  "note": "plan, reviews and revisions until the script is settled, the first plan included; each turn's seconds added up",
+  "episodes": {
+   "episode-2": {
+    "claude-opus-5-6": {
+     "turns": 5,
+     "model_seconds": 1571,
+     "output_tokens": 211953
+    },
+    "production claude-opus-5-5": {
+     "turns": 4,
+     "model_seconds": 2349,
+     "output_tokens": 287423
+    }
+   },
+   "episode-3": {
+    "claude-opus-5-6": {
+     "turns": 5,
+     "model_seconds": 1592,
+     "output_tokens": 211229
+    },
+    "production claude-opus-5-5": {
+     "turns": 6,
+     "model_seconds": 4234,
+     "output_tokens": 529648
+    }
+   }
+  }
+ },
+ "news_and_trends": [
+  {
+   "case": "review-0",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "medium",
+    "seconds": 23.8,
+    "output_tokens": 2811,
+    "result": "accepted"
+   },
+   "claude-opus-5-5 on the same input": {
+    "effort": "medium",
+    "seconds": 14.9,
+    "output_tokens": 1611,
+    "result": "accepted"
+   },
+   "production": {
+    "model": "gpt-6.1-sol",
+    "output_tokens": 1462,
+    "result": "accepted"
+   }
+  },
+  {
+   "case": "review-10",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "medium",
+    "seconds": 36.4,
+    "output_tokens": 4697,
+    "result": "accepted"
+   },
+   "claude-opus-5-5 on the same input": {
+    "effort": "medium",
+    "seconds": 19.7,
+    "output_tokens": 2262,
+    "result": "accepted"
+   },
+   "production": {
+    "model": "gpt-6.1-sol",
+    "output_tokens": 2866,
+    "result": "accepted"
+   }
+  },
+  {
+   "case": "review-11",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "medium",
+    "seconds": 56.8,
+    "output_tokens": 7892,
+    "result": "accepted"
+   },
+   "claude-opus-5-5 on the same input": {
+    "effort": "medium",
+    "seconds": 78.9,
+    "output_tokens": 9764,
+    "result": "accepted"
+   },
+   "production": {
+    "model": "gpt-6.1-sol",
+    "output_tokens": 3913,
+    "result": "accepted"
+   }
+  },
+  {
+   "case": "review-12",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "medium",
+    "seconds": 52.7,
+    "output_tokens": 6769,
+    "result": "accepted"
+   },
+   "claude-opus-5-5 on the same input": {
+    "effort": "medium",
+    "seconds": 46.3,
+    "output_tokens": 5451,
+    "result": "accepted"
+   },
+   "production": {
+    "model": "gpt-6.1-sol",
+    "output_tokens": 4357,
+    "result": "accepted"
+   }
+  },
+  {
+   "case": "review-13",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "medium",
+    "seconds": 47.3,
+    "output_tokens": 6141,
+    "result": "accepted"
+   },
+   "claude-opus-5-5 on the same input": {
+    "effort": "medium",
+    "seconds": 54.9,
+    "output_tokens": 6561,
+    "result": "refused: contract"
+   },
+   "production": {
+    "model": "gpt-6.1-sol",
+    "output_tokens": 3230,
+    "result": "accepted"
+   }
+  },
+  {
+   "case": "review-14",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "medium",
+    "seconds": 65.4,
+    "output_tokens": 8483,
+    "result": "refused: news_attributed_reporting_not_allowed"
+   },
+   "claude-opus-5-5 on the same input": {
+    "effort": "medium",
+    "seconds": 52.0,
+    "output_tokens": 6598,
+    "result": "accepted"
+   },
+   "production": {
+    "model": "gpt-6.1-sol",
+    "output_tokens": null,
+    "result": "refused: invalid_news_proposal"
+   }
+  },
+  {
+   "case": "review-15",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "medium",
+    "seconds": 47.3,
+    "output_tokens": 5622,
+    "result": "refused: quote shorter than 20 characters"
+   },
+   "claude-opus-5-5 on the same input": {
+    "effort": "medium",
+    "seconds": 31.7,
+    "output_tokens": 3954,
+    "result": "accepted"
+   },
+   "production": {
+    "model": "gpt-6.1-sol",
+    "output_tokens": 3618,
+    "result": "accepted"
+   }
+  },
+  {
+   "case": "review-1",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "medium",
+    "seconds": 37.5,
+    "output_tokens": 5122,
+    "result": "accepted"
+   },
+   "claude-opus-5-5 on the same input": {
+    "effort": "medium",
+    "seconds": 60.7,
+    "output_tokens": 7672,
+    "result": "accepted"
+   },
+   "production": {
+    "model": "gpt-6.1-sol",
+    "output_tokens": 2748,
+    "result": "accepted"
+   }
+  },
+  {
+   "case": "review-2",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "medium",
+    "seconds": 52.0,
+    "output_tokens": 6082,
+    "result": "accepted"
+   },
+   "claude-opus-5-5 on the same input": {
+    "effort": "medium",
+    "seconds": 52.0,
+    "output_tokens": 6467,
+    "result": "accepted"
+   },
+   "production": {
+    "model": "gpt-6.1-sol",
+    "output_tokens": 3379,
+    "result": "accepted"
+   }
+  },
+  {
+   "case": "review-3",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "medium",
+    "seconds": 64.1,
+    "output_tokens": 7816,
+    "result": "accepted"
+   },
+   "claude-opus-5-5 on the same input": {
+    "effort": "medium",
+    "seconds": 77.7,
+    "output_tokens": 9697,
+    "result": "accepted"
+   },
+   "production": {
+    "model": "gpt-6.1-sol",
+    "output_tokens": 4061,
+    "result": "accepted"
+   }
+  },
+  {
+   "case": "review-4",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "medium",
+    "seconds": 27.7,
+    "output_tokens": 3088,
+    "result": "accepted"
+   },
+   "claude-opus-5-5 on the same input": {
+    "effort": "medium",
+    "seconds": 21.2,
+    "output_tokens": 2222,
+    "result": "accepted"
+   },
+   "production": {
+    "model": "gpt-6.1-sol",
+    "output_tokens": null,
+    "result": "refused: invalid_news_proposal"
+   }
+  },
+  {
+   "case": "review-5",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "medium",
+    "seconds": 64.0,
+    "output_tokens": 8859,
+    "result": "accepted"
+   },
+   "claude-opus-5-5 on the same input": {
+    "effort": "medium",
+    "seconds": 74.1,
+    "output_tokens": 9222,
+    "result": "accepted"
+   },
+   "production": {
+    "model": "gpt-6.1-sol",
+    "output_tokens": 3639,
+    "result": "accepted"
+   }
+  },
+  {
+   "case": "review-6",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "medium",
+    "seconds": 73.4,
+    "output_tokens": 8615,
+    "result": "accepted"
+   },
+   "claude-opus-5-5 on the same input": {
+    "effort": "medium",
+    "seconds": 55.6,
+    "output_tokens": 6991,
+    "result": "accepted"
+   },
+   "production": {
+    "model": "gpt-6.1-sol",
+    "output_tokens": 4777,
+    "result": "accepted"
+   }
+  },
+  {
+   "case": "review-7",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "medium",
+    "seconds": 64.3,
+    "output_tokens": 9465,
+    "result": "accepted"
+   },
+   "claude-opus-5-5 on the same input": {
+    "effort": "medium",
+    "seconds": 81.9,
+    "output_tokens": 10125,
+    "result": "accepted"
+   },
+   "production": {
+    "model": "gpt-6.1-sol",
+    "output_tokens": 4621,
+    "result": "accepted"
+   }
+  },
+  {
+   "case": "review-8",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "medium",
+    "seconds": 31.8,
+    "output_tokens": 3644,
+    "result": "accepted"
+   },
+   "claude-opus-5-5 on the same input": {
+    "effort": "medium",
+    "seconds": 33.1,
+    "output_tokens": 3978,
+    "result": "accepted"
+   },
+   "production": {
+    "model": "gpt-6.1-sol",
+    "output_tokens": 2830,
+    "result": "accepted"
+   }
+  },
+  {
+   "case": "review-9",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "medium",
+    "seconds": 41.8,
+    "output_tokens": 5695,
+    "result": "refused: news_attributed_reporting_not_allowed"
+   },
+   "claude-opus-5-5 on the same input": {
+    "effort": "medium",
+    "seconds": 39.8,
+    "output_tokens": 4855,
+    "result": "refused: news_attributed_reporting_not_allowed"
+   },
+   "production": {
+    "model": "gpt-6.1-sol",
+    "output_tokens": null,
+    "result": "refused: invalid_news_proposal"
+   }
+  },
+  {
+   "case": "trend-16",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "medium",
+    "seconds": 99.1,
+    "output_tokens": 13451,
+    "result": "accepted"
+   },
+   "claude-opus-5-5 on the same input": {
+    "effort": "medium",
+    "seconds": 138.5,
+    "output_tokens": 18653,
+    "result": "accepted"
+   },
+   "production": {
+    "model": "gpt-6.1-sol",
+    "output_tokens": 6972,
+    "result": "accepted"
+   }
+  },
+  {
+   "case": "trend-17",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "medium",
+    "seconds": 88.3,
+    "output_tokens": 12720,
+    "result": "accepted"
+   },
+   "claude-opus-5-5 on the same input": {
+    "effort": "medium",
+    "seconds": 133.3,
+    "output_tokens": 17976,
+    "result": "accepted"
+   },
+   "production": {
+    "model": "gpt-6.1-sol",
+    "output_tokens": 8053,
+    "result": "accepted"
+   }
+  },
+  {
+   "case": "trend-18",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "medium",
+    "seconds": 92.9,
+    "output_tokens": 12876,
+    "result": "accepted"
+   },
+   "claude-opus-5-5 on the same input": {
+    "effort": "medium",
+    "seconds": 91.5,
+    "output_tokens": 12327,
+    "result": "accepted"
+   },
+   "production": {
+    "model": "gpt-6.1-sol",
+    "output_tokens": 6807,
+    "result": "accepted"
+   }
+  },
+  {
+   "case": "trend-19",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "medium",
+    "seconds": 94.2,
+    "output_tokens": 12652,
+    "result": "accepted"
+   },
+   "claude-opus-5-5 on the same input": {
+    "effort": "medium",
+    "seconds": 149.1,
+    "output_tokens": 20084,
+    "result": "accepted"
+   },
+   "production": {
+    "model": "gpt-6.1-sol",
+    "output_tokens": 7861,
+    "result": "accepted"
+   }
+  },
+  {
+   "case": "trend-20",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "medium",
+    "seconds": 78.9,
+    "output_tokens": 11866,
+    "result": "accepted"
+   },
+   "claude-opus-5-5 on the same input": {
+    "effort": "medium",
+    "seconds": 139.5,
+    "output_tokens": 18929,
+    "result": "accepted"
+   },
+   "production": {
+    "model": "gpt-6.1-sol",
+    "output_tokens": 7290,
+    "result": "accepted"
+   }
+  }
+ ],
+ "video_and_shorts": [
+  {
+   "case": "episode-2 plan",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "xhigh",
+    "seconds": 339.3,
+    "output_tokens": 45769,
+    "result": "script checks found: a briefing issue without its own scene"
+   },
+   "production": {
+    "model": "claude-opus-5-5",
+    "seconds": 742.1,
+    "output_tokens": 93097,
+    "result": "accepted"
+   }
+  },
+  {
+   "case": "episode-2 review",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "max",
+    "seconds": 450.0,
+    "output_tokens": 59432,
+    "result": "accepted",
+    "reviewer_concerns": 12
+   },
+   "production": {
+    "model": "claude-opus-5-5",
+    "seconds": 776.2,
+    "output_tokens": 93262,
+    "reviewer_concerns": 5
+   }
+  },
+  {
+   "case": "episode-2 revise",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "xhigh",
+    "seconds": 57.3,
+    "output_tokens": 7952,
+    "result": "accepted"
+   },
+   "production": {
+    "model": "claude-opus-5-5",
+    "seconds": 185.7,
+    "output_tokens": 21142,
+    "result": "accepted"
+   }
+  },
+  {
+   "case": "episode-2 shorts-1",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "xhigh",
+    "seconds": 99.0,
+    "output_tokens": 13098,
+    "result": "accepted"
+   },
+   "production": {
+    "model": "claude-opus-5-5",
+    "seconds": 481.0,
+    "output_tokens": 36501
+   }
+  },
+  {
+   "case": "episode-2 shorts-review-1",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "xhigh",
+    "seconds": 65.2,
+    "output_tokens": 8328,
+    "result": "accepted",
+    "reviewer_concerns": 11
+   },
+   "production": {
+    "model": "claude-opus-5-5",
+    "seconds": 234.1,
+    "output_tokens": 19507
+   }
+  },
+  {
+   "case": "episode-2 visual-2",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "max",
+    "seconds": 418.6,
+    "output_tokens": 54599,
+    "result": "accepted",
+    "screen_issues": 21
+   },
+   "production": {
+    "model": "claude-opus-5-5",
+    "seconds": 517.1,
+    "output_tokens": 62427
+   }
+  },
+  {
+   "case": "episode-3 plan",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "xhigh",
+    "seconds": 438.0,
+    "output_tokens": 54495,
+    "result": "script checks found: a briefing issue without its own scene"
+   },
+   "production": {
+    "model": "claude-opus-5-5",
+    "seconds": 872.8,
+    "output_tokens": 109436,
+    "result": "script checks found: a briefing issue without its own scene"
+   }
+  },
+  {
+   "case": "episode-3 review",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "max",
+    "seconds": 668.7,
+    "output_tokens": 89302,
+    "result": "accepted",
+    "reviewer_concerns": 16
+   },
+   "production": {
+    "model": "claude-opus-5-5",
+    "seconds": 710.4,
+    "output_tokens": 85342,
+    "reviewer_concerns": 11
+   }
+  },
+  {
+   "case": "episode-3 revise",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "xhigh",
+    "seconds": 280.6,
+    "output_tokens": 37896,
+    "result": "accepted"
+   },
+   "production": {
+    "model": "claude-opus-5-5",
+    "seconds": 547.3,
+    "output_tokens": 69089,
+    "result": "script checks found: a missing outlet name"
+   }
+  },
+  {
+   "case": "episode-3 thumb",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "xhigh",
+    "seconds": 52.9,
+    "output_tokens": 5756,
+    "result": "script checks found: an attribute the page may not use"
+   },
+   "production": {
+    "model": "claude-opus-5-5",
+    "seconds": 119.1,
+    "output_tokens": 12184
+   }
+  },
+  {
+   "case": "episode-3 visual-2",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "max",
+    "seconds": 404.9,
+    "output_tokens": 52574,
+    "result": "accepted",
+    "screen_issues": 14
+   },
+   "production": {
+    "model": "claude-opus-5-5",
+    "seconds": 539.0,
+    "output_tokens": 61016
+   }
+  },
+  {
+   "case": "episode-1 plan",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "xhigh",
+    "seconds": 383.9,
+    "output_tokens": 52890,
+    "result": "script checks found: a briefing issue without its own scene"
+   },
+   "production": {
+    "model": "claude-opus-5-5",
+    "seconds": 974.5,
+    "output_tokens": 119889,
+    "result": "script checks found: a briefing issue without its own scene"
+   }
+  },
+  {
+   "case": "episode-1 review",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "max",
+    "seconds": 518.9,
+    "output_tokens": 69791,
+    "result": "accepted",
+    "reviewer_concerns": 16
+   },
+   "production": {
+    "model": "claude-opus-5-5",
+    "seconds": 711.1,
+    "output_tokens": 86209,
+    "reviewer_concerns": 13
+   }
+  },
+  {
+   "case": "episode-1 revise-4",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "xhigh",
+    "seconds": 281.8,
+    "output_tokens": 39315,
+    "result": "script checks found: a missing time basis for investor flows"
+   },
+   "production": {
+    "model": "claude-opus-5-5",
+    "seconds": 612.7,
+    "output_tokens": 78185,
+    "result": "accepted"
+   }
+  },
+  {
+   "case": "episode-1 shorts-1",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "xhigh",
+    "seconds": 175.4,
+    "output_tokens": 23253,
+    "result": "accepted"
+   },
+   "production": {
+    "model": "claude-opus-5-5",
+    "seconds": 559.0,
+    "output_tokens": 54464
+   }
+  },
+  {
+   "case": "episode-1 shorts-review-1",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "xhigh",
+    "seconds": 82.0,
+    "output_tokens": 10484,
+    "result": "accepted",
+    "reviewer_concerns": 11
+   },
+   "production": {
+    "model": "claude-opus-5-5",
+    "seconds": 340.9,
+    "output_tokens": 26542
+   }
+  }
+ ],
+ "whole_script_chains": [
+  {
+   "case": "episode-2 plan-2",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "xhigh",
+    "seconds": 179.5,
+    "output_tokens": 26361,
+    "result": "accepted"
+   }
+  },
+  {
+   "case": "episode-2 review-2",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "max",
+    "seconds": 417.9,
+    "output_tokens": 55281,
+    "result": "accepted"
+   }
+  },
+  {
+   "case": "episode-2 review",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "max",
+    "seconds": 473.8,
+    "output_tokens": 62312,
+    "result": "accepted"
+   }
+  },
+  {
+   "case": "episode-2 revise-3",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "xhigh",
+    "seconds": 160.5,
+    "output_tokens": 22230,
+    "result": "accepted"
+   }
+  },
+  {
+   "case": "episode-3 plan-2",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "xhigh",
+    "seconds": 183.0,
+    "output_tokens": 26492,
+    "result": "accepted"
+   }
+  },
+  {
+   "case": "episode-3 review-2",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "max",
+    "seconds": 372.7,
+    "output_tokens": 49712,
+    "result": "accepted"
+   }
+  },
+  {
+   "case": "episode-3 review",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "max",
+    "seconds": 403.8,
+    "output_tokens": 54016,
+    "result": "accepted"
+   }
+  },
+  {
+   "case": "episode-3 revise-3",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "xhigh",
+    "seconds": 194.6,
+    "output_tokens": 26514,
+    "result": "accepted"
+   }
+  }
+ ],
+ "email": [
+  {
+   "case": "email-1",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "high",
+    "seconds": 42.5,
+    "output_tokens": 5868,
+    "result": "accepted"
+   },
+   "production": {
+    "model": "claude-opus-5-5",
+    "seconds": 85.2,
+    "output_tokens": 11275
+   }
+  },
+  {
+   "case": "email-2",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "high",
+    "seconds": 43.6,
+    "output_tokens": 5928,
+    "result": "accepted"
+   },
+   "production": {
+    "model": "claude-opus-5-5",
+    "seconds": 79.1,
+    "output_tokens": 10666
+   }
+  },
+  {
+   "case": "email-3",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "high",
+    "seconds": 36.2,
+    "output_tokens": 4956,
+    "result": "accepted"
+   },
+   "production": {
+    "model": "claude-opus-5-5",
+    "seconds": 64.5,
+    "output_tokens": 8316
+   }
+  }
+ ],
+ "trading_signals": [
+  {
+   "case": "signal-1",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "high",
+    "seconds": 7.5,
+    "output_tokens": 639,
+    "result": "asked for tools first (a normal first step)"
+   },
+   "production": {
+    "model": "claude-opus-5-5",
+    "seconds": 19.3,
+    "output_tokens": 1773
+   }
+  },
+  {
+   "case": "signal-2",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "high",
+    "seconds": 9.0,
+    "output_tokens": 849,
+    "result": "asked for tools first (a normal first step)"
+   },
+   "production": {
+    "model": "claude-opus-5-5",
+    "seconds": 35.9,
+    "output_tokens": 3925
+   }
+  },
+  {
+   "case": "signal-3",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "high",
+    "seconds": 8.5,
+    "output_tokens": 834,
+    "result": "asked for tools first (a normal first step)"
+   },
+   "production": {
+    "model": "claude-opus-5-5",
+    "seconds": 37.1,
+    "output_tokens": 3641
+   }
+  },
+  {
+   "case": "signal-4",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "high",
+    "seconds": 10.4,
+    "output_tokens": 975,
+    "result": "asked for tools first (a normal first step)"
+   },
+   "production": {
+    "model": "claude-opus-5-5",
+    "seconds": 23.1,
+    "output_tokens": 2090
+   }
+  },
+  {
+   "case": "signal-5",
+   "model": "claude-fable-5-2",
+   "new": {
+    "effort": "high",
+    "seconds": 15.0,
+    "output_tokens": 1175,
+    "result": "asked for tools first (a normal first step)"
+   },
+   "production": {
+    "model": "claude-opus-5-5",
+    "seconds": 27.2,
+    "output_tokens": 2775
+   }
+  },
+  {
+   "case": "signal-5",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "high",
+    "seconds": 8.9,
+    "output_tokens": 792,
+    "result": "asked for tools first (a normal first step)"
+   },
+   "production": {
+    "model": "claude-opus-5-5",
+    "seconds": 27.2,
+    "output_tokens": 2775
+   }
+  },
+  {
+   "case": "signal-6",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "high",
+    "seconds": 24.5,
+    "output_tokens": 2938,
+    "result": "accepted"
+   },
+   "production": {
+    "model": "claude-opus-5-5",
+    "seconds": 27.9,
+    "output_tokens": 2965
+   }
+  }
+ ],
+ "weekly_report": [
+  {
+   "case": "weekly-1",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "max",
+    "seconds": 778.4,
+    "output_tokens": 107117,
+    "result": "accepted"
+   },
+   "production": {
+    "model": "claude-opus-5-5",
+    "seconds": 895.1,
+    "output_tokens": 109565
+   }
+  }
+ ],
+ "web_search": [
+  {
+   "case": "search-1",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "high",
+    "seconds": 26.8,
+    "output_tokens": 1803,
+    "result": "accepted",
+    "searches": 2,
+    "results": 6
+   }
+  },
+  {
+   "case": "search-2",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "high",
+    "seconds": 41.4,
+    "output_tokens": 2035,
+    "result": "refused: invalid_search_candidates",
+    "searches": 4,
+    "results": 0
+   }
+  },
+  {
+   "case": "search-3",
+   "model": "claude-opus-5-6",
+   "new": {
+    "effort": "high",
+    "seconds": 28.8,
+    "output_tokens": 1641,
+    "result": "accepted",
+    "searches": 3,
+    "results": 6
+   }
+  }
+ ],
+ "quant_scout": [
+  {
+   "case": "critique",
+   "model": "claude-sonnet-5-5",
+   "new": {
+    "effort": "high",
+    "seconds": 56.4,
+    "output_tokens": 8497,
+    "result": "accepted"
+   }
+  },
+  {
+   "case": "repair",
+   "model": "claude-sonnet-5-5",
+   "new": {
+    "effort": "high",
+    "seconds": 30.3,
+    "output_tokens": 5090,
+    "result": "accepted"
+   }
+  },
+  {
+   "case": "review",
+   "model": "claude-sonnet-5-5",
+   "new": {
+    "effort": "high",
+    "seconds": 66.3,
+    "output_tokens": 9369,
+    "result": "refused: quant_statement_basis_invalid"
+   }
+  },
+  {
+   "case": "revision",
+   "model": "claude-sonnet-5-5",
+   "new": {
+    "effort": null,
+    "seconds": null,
+    "output_tokens": 7859,
+    "result": "accepted"
+   }
+  },
+  {
+   "case": "weekly",
+   "model": "claude-sonnet-5-5",
+   "new": {
+    "effort": "high",
+    "seconds": 20.1,
+    "output_tokens": 1810,
+    "result": "accepted",
+    "searches": 4,
+    "results": 8
+   }
+  }
+ ]
+}

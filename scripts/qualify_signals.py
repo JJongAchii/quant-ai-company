@@ -309,7 +309,7 @@ def local_claude_runner(claude_bin: str, jobs_dir: Path | None, timeout_seconds:
 
     return ClaudeRunner(ClaudeConfig(
         auth_dir=Path.home() / ".claude", jobs_dir=jobs_dir or Path(tempfile.mkdtemp(prefix="signal-qualification-claude-")),
-        binary=claude_bin, fable_binary=claude_bin, timeout_seconds=min(timeout_seconds, 600),
+        binary=claude_bin, timeout_seconds=min(timeout_seconds, 600),
         usage_credits_disabled_confirmed=True))
 
 
@@ -381,7 +381,7 @@ def main(argv=None):
     parser.add_argument("--jobs-dir", type=Path, help="Codex job receipts (default: a new temporary directory)")
     parser.add_argument("--codex-bin", default="codex", help="The validated Codex CLI (providers/codex_release.json)")
     parser.add_argument("--claude-bin", help="Run the signal model (ANALYST_SIGNALS_MODEL) on this Claude CLI "
-                        "(claude_runner.cli_version of that model) instead of Codex")
+                        "(claude_runner.CLI_VERSION) instead of Codex")
     parser.add_argument("--timeout-seconds", type=int, default=960)
     args = parser.parse_args(argv)
     if not args.live:
