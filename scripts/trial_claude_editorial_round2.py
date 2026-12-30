@@ -63,7 +63,7 @@ def quant_check(response, bundle, stage):
 
 async def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--claude", required=True, help="the Claude CLI to run (production pins 2.1.280)")
+    parser.add_argument("--claude", required=True, help="the Claude CLI to run (production pins claude_runner.CLI_VERSION)")
     binary = parser.parse_args().claude
     rows = json.loads(DEFAULT_INPUTS.read_text())
     production = json.loads((PRIVATE / "round2-inputs.json").read_text())

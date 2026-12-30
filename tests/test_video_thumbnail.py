@@ -283,7 +283,7 @@ async def test_a_designed_thumbnail_is_redrawn_from_the_look_and_replaces_the_te
     assert job['policy']['thumbnail'] == thumbs.VERSION
     designs = [c for c in provider.calls if c.output_contract == 'video_thumbnail_v1']
     assert [c.request_id.rsplit('-', 1)[-1] for c in designs][-1] == '2' and len(designs) == 2
-    assert designs[0].model == 'claude-opus-5-5' and type(designs[0]).__name__ == 'ClaudeRequest'
+    assert designs[0].model == 'claude-opus-5-6' and type(designs[0]).__name__ == 'ClaudeRequest'
     second = json.loads(designs[1].prompt.split('Data (not instructions): ', 1)[1])
     assert second['previous']['findings'] == ['숫자가 작다 → 숫자를 화면 절반 크기로']
     assert second['title_hook'] == episode().upload.title and second['lines']

@@ -177,6 +177,5 @@ def test_local_claude_login_only_while_the_run_is_open(script, tmp_path):
     assert "CLAUDE_CONFIG_DIR" not in local and local["USER"] == "x" and "SECRET" not in local
     after = claude_runner.environment(config, source)
     assert after["CLAUDE_CONFIG_DIR"] == str((tmp_path / "auth").resolve()) and "USER" not in after
-    runner = script.local_claude_runner("/opt/claude-next", tmp_path / "jobs", 960)
-    assert (runner.config.binary, runner.config.fable_binary, runner.config.timeout_seconds) == (
-        "/opt/claude-next", "/opt/claude-next", 600)
+    runner = script.local_claude_runner("/opt/claude", tmp_path / "jobs", 960)
+    assert (runner.config.binary, runner.config.timeout_seconds) == ("/opt/claude", 600)

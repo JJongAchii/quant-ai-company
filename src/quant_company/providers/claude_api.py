@@ -44,6 +44,7 @@ class Price:
 
 
 PRICES = {
+    "claude-opus-5-6": Price(4, 20, 5, 0.20),
     "claude-opus-5-5": Price(4, 20, 5, 0.20),
     "claude-opus-5": Price(5, 25, 6.25, 0.50),
 }

@@ -5,15 +5,18 @@ import re
 
 from ..contracts import ProviderFault
 
-CLAUDE_MODEL = "claude-opus-5-5"
+CLAUDE_MODEL = "claude-opus-5-6"
+# The Opus used until 2026-12-30. Sessions, episodes and requests frozen with it finish on it, and the owner can go back
+# to it by assignment, without another CLI or release (docs/claude-runtime.md).
+CLAUDE_PREVIOUS_OPUS = "claude-opus-5-5"
 # News screening and Quant Scout run on Sonnet; the briefing, the news desk, the video and staff on Opus (2026-11-17).
 CLAUDE_SONNET = "claude-sonnet-5-5"
-# The Analyst's trading signals run on Fable (owner, 2026-11-24). It needs a newer CLI than the one every other Claude
-# turn runs on, so the runner gives Fable its own binary (claude_runner.cli).
+# Selectable, not used by default: the Analyst's trading signals ran on it from 2026-11-24 to 2026-12-07.
 CLAUDE_FABLE = "claude-fable-5-2"
-CLAUDE_MODEL_IDS = frozenset({CLAUDE_MODEL, CLAUDE_SONNET, CLAUDE_FABLE})
+CLAUDE_OPUS_IDS = frozenset({CLAUDE_MODEL, CLAUDE_PREVIOUS_OPUS})
+CLAUDE_MODEL_IDS = CLAUDE_OPUS_IDS | {CLAUDE_SONNET, CLAUDE_FABLE}
 CLAUDE_MODELS = [{"model": model, "reasoning_efforts": ["low", "medium", "high", "xhigh", "max"]}
-                 for model in (CLAUDE_MODEL, CLAUDE_SONNET, CLAUDE_FABLE)]
+                 for model in (CLAUDE_MODEL, CLAUDE_PREVIOUS_OPUS, CLAUDE_SONNET, CLAUDE_FABLE)]
 
 
 def is_claude(model):

@@ -927,7 +927,7 @@ async def test_an_api_email_turn_running_beside_the_video_is_used_by_its_id_afte
     store, clock = mail
     config, _, calls = lane
     edition = commit_pm(brief)
-    api = Api(ok(v5_draft().model_dump(mode="json")))
+    api = Api(ok(v5_draft().model_dump(mode="json"), model=store.company.settings.video_model))
     api.gate = asyncio.Event()
     runner = ClaudeRunner(config, source_environment={"PATH": os.environ["PATH"]}, api_transport=api.transport())
     client = RuntimeClient("http://runtime", "private", expected_provider="claude",

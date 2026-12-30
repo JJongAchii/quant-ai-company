@@ -174,7 +174,7 @@ def test_artifact_hash_change_detects_modified_file_and_manifest(upload_job, tmp
 async def test_claude_subscription_runtime_returns_only_the_frozen_video_schema(fake_claude, contract, value, model):  # noqa: F811
     config, configure, calls = fake_claude
     configure(review=value().model_dump(mode='json'))
-    request = ProviderRequest(request_id='video-00000000-0000-0000-0000-000000000001-plan', model='claude-opus-5',
+    request = ProviderRequest(request_id='video-00000000-0000-0000-0000-000000000001-plan', model='claude-opus-5-6',
                               reasoning_effort='high', prompt='frozen claims', output_contract=contract)
     result = await runner(config).run(request)
     args = calls()[0]['args']
@@ -203,7 +203,7 @@ def test_video_requires_claude_script_model():
     assert voice_policy(anna) == {'voice': 'Anna Kim', 'voice_id': 'uyVNoMrnUku1dZyVEXwD', 'speech_model': 'eleven_v4'}
     with pytest.raises(ValueError):
         Settings(_env_file=None, video_voice_id='a b')
-    assert Settings(_env_file=None).video_model == 'claude-opus-5-5'
+    assert Settings(_env_file=None).video_model == 'claude-opus-5-6'
     assert Settings(_env_file=None).video_reasoning_effort == 'xhigh'
     assert Settings(_env_file=None).video_review_effort == 'max'
     assert Settings(_env_file=None).video_speech_model == 'eleven_v4'

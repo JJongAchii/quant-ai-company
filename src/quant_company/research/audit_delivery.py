@@ -7,6 +7,7 @@ from psycopg.types.json import Jsonb
 
 from ..company import PolicyError, fingerprint
 from ..contracts import ProviderSession
+from ..providers.routing import CLAUDE_OPUS_IDS
 from .builds import read_stage_file
 
 PACKET_CHARS = 48000
@@ -205,7 +206,7 @@ def check_delivery(conn, row, turns):
                         "previous_request_id": previous, "history_digest": fingerprint(history)}
             usage = response.get("usage", {})
             if (usage.get("company_session") != evidence or usage.get("actual_model") != request["model"]
-                    or request["model"] != "claude-opus-5-5"):
+                    or request["model"] not in CLAUDE_OPUS_IDS):
                 raise PolicyError("audit_packet_claude_context_mismatch")
         elif response.get("provider") != "fixture" and (not actual_thread or (thread and actual_thread != thread)):
             raise PolicyError("audit_packet_provider_thread_changed")

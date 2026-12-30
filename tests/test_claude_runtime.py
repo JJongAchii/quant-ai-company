@@ -36,14 +36,15 @@ def fake_claude(tmp_path):
     control = tmp_path / "control.json"
     log = tmp_path / "calls.jsonl"
     binary = tmp_path / "claude"
-    control.write_text(json.dumps({"review": review_fixture()}))
+    control.write_text(json.dumps({"version": CLI_VERSION, "model": REVIEW_MODEL, "used_model": REVIEW_MODEL,
+                                   "review": review_fixture()}))
     binary.write_text(f"#!{sys.executable}\n" + r'''
 import json, os, sys, time
 from pathlib import Path
 root = Path(__file__).parent
 control = json.loads((root/'control.json').read_text())
 if sys.argv[1:] == ['--version']:
-    print(control.get('version', '2.1.280') + ' (Claude Code)')
+    print(control['version'] + ' (Claude Code)')
     sys.exit(0)
 if sys.argv[1:] == ['auth', 'status']:
     print(json.dumps(control.get('auth', {'loggedIn': True, 'authMethod': 'claude.ai', 'subscriptionType': 'pro'})))
@@ -54,7 +55,7 @@ time.sleep(control.get('delay', 0))
 if control.get('crash'):
     print('SECRET-ERROR', file=sys.stderr)
     sys.exit(7)
-start = {'type': 'system', 'subtype': 'init', 'model': control.get('model', 'claude-opus-5'),
+start = {'type': 'system', 'subtype': 'init', 'model': control['model'],
          'tools': control.get('tools', ['StructuredOutput']), 'mcp_servers': []}
 if control.get('no_tools_key'):
     del start['tools']
@@ -89,7 +90,7 @@ if control.get('incomplete'):
     sys.exit(1)
 print(json.dumps({'type': 'result', 'subtype': control.get('result_subtype', 'success'),
     'is_error': control.get('result_is_error', False), 'permission_denials': control.get('denials', []),
-    'modelUsage': {control.get('used_model', 'claude-opus-5'): {'costUSD': 100}},
+    'modelUsage': {control['used_model']: {'costUSD': 100}},
     'usage': {'input_tokens': 10, 'output_tokens': 20}, 'total_cost_usd': 100,
     'structured_output': control['review']}))
 ''')
@@ -404,17 +405,18 @@ async def test_newsletter_turns_get_a_short_process_limit_of_their_own(fake_clau
         replace(config, newsletter_timeout_seconds=3601)
 
 
-async def test_video_contracts_may_use_opus_5_5_but_reviews_may_not(fake_claude):
+@pytest.mark.parametrize("model", ["claude-opus-5-6", "claude-opus-5-5"])
+async def test_video_contracts_run_on_the_opus_their_job_froze_but_reviews_on_theirs(fake_claude, model):
     config, configure, calls = fake_claude
-    configure(model="claude-opus-5-5", used_model="claude-opus-5-5",
+    configure(model=model, used_model=model,
               review={"facts": True, "numbers": True, "conditions": True, "coverage": True, "readability": True,
                       "concerns": []})
-    video = ProviderRequest(request_id="video-003-review", model="claude-opus-5-5", reasoning_effort="max",
+    video = ProviderRequest(request_id="video-003-review", model=model, reasoning_effort="max",
                             prompt="Plan: fixture", output_contract="video_review_v1")
     result = await runner(config).run(video)
     args = calls()[0]["args"]
-    assert args[args.index("--model") + 1] == "claude-opus-5-5" and args[args.index("--effort") + 1] == "max"
-    assert result.usage["actual_model"] == "claude-opus-5-5"
+    assert args[args.index("--model") + 1] == model and args[args.index("--effort") + 1] == "max"
+    assert result.usage["actual_model"] == model
     with pytest.raises(ProviderFault) as fault:
         await runner(config).run(request().model_copy(update={"model": "claude-opus-5-5"}))
     assert fault.value.code == "invalid_output" and len(calls()) == 1

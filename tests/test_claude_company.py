@@ -17,7 +17,7 @@ from quant_company.execution import TurnExecutor
 from quant_company.providers.claude_runner import ClaudeRunner
 from quant_company.providers.client import RuntimeClient
 from quant_company.providers.codex_runtime import create_app as runtime_app
-from quant_company.providers.routing import CLAUDE_MODEL, CompanyProvider
+from quant_company.providers.routing import CLAUDE_MODEL, CLAUDE_PREVIOUS_OPUS, CLAUDE_SONNET, CompanyProvider
 from quant_company.staff_models import PRESERVED, TARGETS, StaffAllocation, allocate
 
 from .conftest import queued_turns
@@ -259,7 +259,8 @@ async def test_restart_cancellation_uses_durable_binding_and_never_falls_back(co
     assert codex.ids == []
 
 
-async def test_batched_audit_verifies_reconstructed_context_against_postgres(mission, fake_claude):
+@pytest.mark.parametrize("model", [CLAUDE_MODEL, CLAUDE_PREVIOUS_OPUS])
+async def test_batched_audit_verifies_reconstructed_context_against_postgres(mission, fake_claude, model):
     from quant_company.research.audit_delivery import check_delivery, packet_data
 
     config, configure, calls = fake_claude
@@ -268,7 +269,7 @@ async def test_batched_audit_verifies_reconstructed_context_against_postgres(mis
     company.settings.model_assignments_enabled = True
     with company.db.transaction() as conn:
         conn.execute("UPDATE model_assignment_policy SET bindings=%s WHERE id=1", (Jsonb({
-            "validator": {"model": CLAUDE_MODEL, "reasoning_effort": "max"}}),))
+            "validator": {"model": model, "reasoning_effort": "max"}}),))
     while True:
         request = ProviderRequest.model_validate(company.prepare_turn(identity)["request"])
         data = packet_data(request.prompt)
@@ -276,6 +277,7 @@ async def test_batched_audit_verifies_reconstructed_context_against_postgres(mis
                  {"packet_digest": data["packet_digest"], "notes": "Synthetic source-bound notes."})
         configure_company(configure, AgentDecision(status="complete", say="", artifacts=[
             {"title": "Synthetic audit packet", "content": json.dumps(value)}]))
+        configure(model=model, used_model=model)
         result = await client(config).run(request)
         assert result.thread_id is None
         assert result.usage["company_session"]["mode"] == "reconstructed_context"
@@ -291,6 +293,38 @@ async def test_batched_audit_verifies_reconstructed_context_against_postgres(mis
         turns[-1]["response"]["usage"]["company_session"]["history_digest"] = "0" * 64
         with pytest.raises(PolicyError, match="claude_context_mismatch"):
             check_delivery(conn, stage, turns)
+
+
+def test_staff_plan_moves_the_previous_opus_to_the_current_one_at_its_efforts(company):
+    """The owner's staff pins name the Opus of their day; the operator's staff allocation moves them together."""
+    allocation_office(company)
+    efforts = {target: "max" if target == "director" else "xhigh" if n % 2 else "medium"
+               for n, target in enumerate(TARGETS)}
+    pinned = {**{target: {"model": CLAUDE_PREVIOUS_OPUS, "reasoning_effort": effort} for target, effort in efforts.items()},
+              "quant_scout": {"model": CLAUDE_SONNET, "reasoning_effort": "high"}}
+    with company.db.transaction() as conn:
+        conn.execute("UPDATE model_assignment_policy SET bindings=bindings||%s WHERE id=1", (Jsonb(pinned),))
+    command = StaffAllocation(operation_id="opus-5-6", expected_revision=2)
+    preview = allocate(company, command)
+    applied = allocate(company, command.model_copy(update={"dry_run": False, "plan_digest": preview["plan_digest"]}))
+    assert {target: (applied["after"][target]["model"], applied["after"][target]["reasoning_effort"])
+            for target in TARGETS} == {target: (CLAUDE_MODEL, effort) for target, effort in efforts.items()}
+    assert applied["after"]["quant_scout"] == pinned["quant_scout"]
+
+
+async def test_work_frozen_on_the_previous_opus_still_reaches_claude(company):
+    """A session keeps its first turn's model (model_policy.bind), so the older Opus must never route to Codex."""
+    class Recorder:
+        def __init__(self):
+            self.calls = []
+
+        async def run(self, request):
+            self.calls.append(request.request_id)
+
+    codex, claude = Recorder(), Recorder()
+    await CompanyProvider(company, codex, claude).run(
+        ProviderRequest(request_id="staff", model=CLAUDE_PREVIOUS_OPUS, prompt="Fixture"))
+    assert claude.calls == ["staff"] and codex.calls == []
 
 
 async def test_video_priority_defers_only_shared_slot_work_and_never_codex(company, monkeypatch):

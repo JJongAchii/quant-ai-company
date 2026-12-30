@@ -30,7 +30,7 @@ def test_video_profile_defaults_off_and_isolates_media_credentials():
     for name, service in services.items():
         if name != 'video-worker':
             assert '/state/media-auth' not in {m['target'] for m in service.get('volumes', [])}
-    assert media['environment']['VIDEO_MODEL'] == 'claude-opus-5-5' and media['environment']['VIDEO_VOICE'] == 'Chris'
+    assert media['environment']['VIDEO_MODEL'] == 'claude-opus-5-6' and media['environment']['VIDEO_VOICE'] == 'Chris'
     # Owner, 2026-11-05: the Runway library voice 'Chris - Warm and Clear' replaces Anna Kim (11-04, after Vincent).
     assert media['environment']['VIDEO_VOICE_ID'] == 'PDoCXqBQFGsvfO0hNkEs'
     assert media['environment']['VIDEO_REASONING_EFFORT'] == 'xhigh' and media['environment']['VIDEO_REVIEW_EFFORT'] == 'max'
