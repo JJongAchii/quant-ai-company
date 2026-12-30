@@ -1,0 +1,1476 @@
+{
+ "date": "2026-12-30",
+ "cli_version": "0.180.0",
+ "platform": "macOS arm64 build of the pinned version; the Linux build runs in CI codex-protocol",
+ "login": "a development login, never the one stored on the production runtime",
+ "difference_from_production": "the test's Codex home had a 1.1 KB AGENTS.md, which the CLI adds to every request; the server's home has none",
+ "messages_sent": 0,
+ "production_writes": 0,
+ "small_calls": [
+  {
+   "case": "sol-structured",
+   "what": "typed answer",
+   "calls": [
+    {
+     "model": "gpt-6.2-sol",
+     "effort": "medium",
+     "seconds": 6.8,
+     "usage": {
+      "input_tokens": 9258,
+      "cached_input_tokens": 0,
+      "output_tokens": 57
+     },
+     "reported_items": [
+      "agent_message"
+     ]
+    }
+   ]
+  },
+  {
+   "case": "old-sol",
+   "what": "typed answer, previous model",
+   "calls": [
+    {
+     "model": "gpt-6.1-sol",
+     "effort": "medium",
+     "seconds": 4.7,
+     "usage": {
+      "input_tokens": 8268,
+      "cached_input_tokens": 0,
+      "output_tokens": 56
+     },
+     "reported_items": [
+      "agent_message"
+     ]
+    }
+   ]
+  },
+  {
+   "case": "old-astra",
+   "what": "typed answer, previous model",
+   "calls": [
+    {
+     "model": "gpt-6-astra",
+     "effort": "xhigh",
+     "seconds": 6.0,
+     "usage": {
+      "input_tokens": 8208,
+      "cached_input_tokens": 0,
+      "output_tokens": 102
+     },
+     "reported_items": [
+      "agent_message"
+     ]
+    }
+   ]
+  },
+  {
+   "case": "session",
+   "what": "two turns of one audit session; the second repeated the first turn's marker",
+   "calls": [
+    {
+     "model": "gpt-6.3-astra",
+     "effort": "high",
+     "seconds": 4.4,
+     "usage": {
+      "input_tokens": 7750,
+      "cached_input_tokens": 0,
+      "output_tokens": 53
+     },
+     "reported_items": [
+      "agent_message"
+     ]
+    },
+    {
+     "model": "gpt-6.3-astra",
+     "effort": "high",
+     "seconds": 4.3,
+     "usage": {
+      "input_tokens": 8969,
+      "cached_input_tokens": 7747,
+      "output_tokens": 57
+     },
+     "reported_items": [
+      "agent_message"
+     ]
+    }
+   ]
+  },
+  {
+   "case": "quant-json",
+   "what": "native Quant JSON contract",
+   "calls": [
+    {
+     "model": "gpt-6.2-sol",
+     "effort": "high",
+     "seconds": 5.7,
+     "usage": {
+      "input_tokens": 9847,
+      "cached_input_tokens": 0,
+      "output_tokens": 112
+     },
+     "reported_items": [
+      "agent_message"
+     ]
+    }
+   ]
+  },
+  {
+   "case": "search",
+   "what": "live web search through exec; production's search_result accepted it",
+   "calls": [
+    {
+     "model": "gpt-6.2-sol",
+     "effort": "low",
+     "seconds": 13.7,
+     "usage": {
+      "input_tokens": 26256,
+      "cached_input_tokens": 11327,
+      "output_tokens": 342
+     },
+     "reported_items": [
+      "agent_message",
+      "tool_call:exec",
+      "web_search"
+     ]
+    }
+   ]
+  },
+  {
+   "case": "image",
+   "what": "story picture 1535x1024 PNG",
+   "calls": [
+    {
+     "model": "gpt-6.3-astra",
+     "effort": "low",
+     "seconds": 34.3,
+     "usage": {
+      "input_tokens": 16511,
+      "cached_input_tokens": 13296,
+      "output_tokens": 180
+     },
+     "reported_items": [
+      "agent_message",
+      "tool_call:exec",
+      "tool_call:image_generation"
+     ]
+    }
+   ]
+  }
+ ],
+ "same_inputs_as_production": [
+  {
+   "case": "brief-plan-1",
+   "new": {
+    "model": "gpt-6.3-astra",
+    "effort": "xhigh",
+    "seconds": 75.4,
+    "usage": {
+     "input_tokens": 42787,
+     "cached_input_tokens": 0,
+     "output_tokens": 3585
+    },
+    "reported_items": [
+     "agent_message"
+    ],
+    "validator": "accepted",
+    "line_break_left_unescaped": false
+   },
+   "production": {
+    "model": "gpt-6-astra",
+    "effort": "xhigh",
+    "usage": {
+     "input_tokens": 43100,
+     "cached_input_tokens": 0,
+     "output_tokens": 5920
+    },
+    "validator": "accepted"
+   }
+  },
+  {
+   "case": "brief-inventory-1",
+   "new": {
+    "model": "gpt-6.3-astra",
+    "effort": "xhigh",
+    "seconds": 299.7,
+    "usage": {
+     "input_tokens": 31028,
+     "cached_input_tokens": 0,
+     "output_tokens": 14809
+    },
+    "reported_items": [
+     "agent_message"
+    ],
+    "validator": "accepted",
+    "line_break_left_unescaped": false
+   },
+   "production": {
+    "model": "gpt-6-astra",
+    "effort": "xhigh",
+    "usage": {
+     "input_tokens": 31343,
+     "cached_input_tokens": 0,
+     "output_tokens": 26876
+    },
+    "validator": "accepted"
+   }
+  },
+  {
+   "case": "brief-write-1",
+   "new": {
+    "model": "gpt-6.3-astra",
+    "effort": "xhigh",
+    "seconds": 507.8,
+    "usage": {
+     "input_tokens": 48725,
+     "cached_input_tokens": 0,
+     "output_tokens": 25157
+    },
+    "reported_items": [
+     "agent_message"
+    ],
+    "validator": "accepted",
+    "line_break_left_unescaped": false
+   },
+   "production": {
+    "model": "gpt-6-astra",
+    "effort": "xhigh",
+    "usage": {
+     "input_tokens": 49044,
+     "cached_input_tokens": 0,
+     "output_tokens": 27076
+    },
+    "validator": "accepted"
+   }
+  },
+  {
+   "case": "brief-review-1",
+   "new": {
+    "model": "gpt-6.3-astra",
+    "effort": "xhigh",
+    "seconds": 326.7,
+    "usage": {
+     "input_tokens": 47249,
+     "cached_input_tokens": 0,
+     "output_tokens": 16159
+    },
+    "reported_items": [
+     "agent_message"
+    ],
+    "validator": "accepted",
+    "line_break_left_unescaped": false
+   },
+   "production": {
+    "model": "gpt-6-astra",
+    "effort": "xhigh",
+    "usage": {
+     "input_tokens": 47560,
+     "cached_input_tokens": 0,
+     "output_tokens": 18143
+    },
+    "validator": "accepted"
+   }
+  },
+  {
+   "case": "screen-1",
+   "new": {
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "seconds": 57.5,
+    "usage": {
+     "input_tokens": 26259,
+     "cached_input_tokens": 0,
+     "output_tokens": 2716
+    },
+    "reported_items": [
+     "agent_message"
+    ],
+    "validator": "accepted",
+    "line_break_left_unescaped": false
+   },
+   "production": {
+    "model": "gpt-6.1-sol",
+    "effort": "low",
+    "usage": {
+     "input_tokens": 24688,
+     "cached_input_tokens": 0,
+     "output_tokens": 2657
+    },
+    "validator": "accepted"
+   },
+   "same_choice": "18 of 24"
+  },
+  {
+   "case": "screen-2",
+   "new": {
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "seconds": 56.8,
+    "usage": {
+     "input_tokens": 25289,
+     "cached_input_tokens": 0,
+     "output_tokens": 2673
+    },
+    "reported_items": [
+     "agent_message"
+    ],
+    "validator": "accepted",
+    "line_break_left_unescaped": false
+   },
+   "production": {
+    "model": "gpt-6.1-sol",
+    "effort": "low",
+    "usage": {
+     "input_tokens": 23716,
+     "cached_input_tokens": 6016,
+     "output_tokens": 2567
+    },
+    "validator": "accepted"
+   },
+   "same_choice": "23 of 24"
+  },
+  {
+   "case": "screen-3",
+   "new": {
+    "model": "gpt-6.2-sol",
+    "effort": "low",
+    "seconds": 60.5,
+    "usage": {
+     "input_tokens": 26758,
+     "cached_input_tokens": 0,
+     "output_tokens": 2877
+    },
+    "reported_items": [
+     "agent_message"
+    ],
+    "validator": "accepted",
+    "line_break_left_unescaped": false
+   },
+   "production": {
+    "model": "gpt-6.1-sol",
+    "effort": "low",
+    "usage": {
+     "input_tokens": 25193,
+     "cached_input_tokens": 6016,
+     "output_tokens": 2755
+    },
+    "validator": "accepted"
+   },
+   "same_choice": "21 of 24"
+  },
+  {
+   "case": "review-1",
+   "new": {
+    "model": "gpt-6.2-sol",
+    "effort": "medium",
+    "seconds": 82.0,
+    "usage": {
+     "input_tokens": 31489,
+     "cached_input_tokens": 0,
+     "output_tokens": 3920
+    },
+    "reported_items": [
+     "agent_message"
+    ],
+    "validator": "accepted",
+    "line_break_left_unescaped": false
+   },
+   "production": {
+    "model": "gpt-6.1-sol",
+    "effort": "medium",
+    "usage": {
+     "input_tokens": 29918,
+     "cached_input_tokens": 0,
+     "output_tokens": 3015
+    },
+    "validator": "accepted"
+   }
+  },
+  {
+   "case": "review-2",
+   "new": {
+    "model": "gpt-6.2-sol",
+    "effort": "medium",
+    "seconds": 114.7,
+    "usage": {
+     "input_tokens": 31262,
+     "cached_input_tokens": 0,
+     "output_tokens": 5559
+    },
+    "reported_items": [
+     "agent_message"
+    ],
+    "validator": "refused: news_evidence_must_include_new_article",
+    "line_break_left_unescaped": false
+   },
+   "production": {
+    "model": "gpt-6.1-sol",
+    "effort": "medium",
+    "usage": {
+     "input_tokens": 29693,
+     "cached_input_tokens": 0,
+     "output_tokens": 5768
+    },
+    "validator": "accepted"
+   }
+  },
+  {
+   "case": "desk-1",
+   "new": {
+    "model": "gpt-6.2-sol",
+    "effort": "medium",
+    "seconds": 29.3,
+    "usage": {
+     "input_tokens": 19490,
+     "cached_input_tokens": 0,
+     "output_tokens": 1323
+    },
+    "reported_items": [
+     "agent_message"
+    ],
+    "validator": "accepted",
+    "line_break_left_unescaped": false
+   }
+  },
+  {
+   "case": "desk-2",
+   "new": {
+    "model": "gpt-6.2-sol",
+    "effort": "medium",
+    "seconds": 28.3,
+    "usage": {
+     "input_tokens": 13919,
+     "cached_input_tokens": 0,
+     "output_tokens": 1256
+    },
+    "reported_items": [
+     "agent_message"
+    ],
+    "validator": "accepted",
+    "line_break_left_unescaped": false
+   }
+  },
+  {
+   "case": "desk-3",
+   "new": {
+    "model": "gpt-6.2-sol",
+    "effort": "medium",
+    "seconds": 35.1,
+    "usage": {
+     "input_tokens": 19970,
+     "cached_input_tokens": 0,
+     "output_tokens": 1591
+    },
+    "reported_items": [
+     "agent_message"
+    ],
+    "validator": "accepted",
+    "line_break_left_unescaped": false
+   }
+  },
+  {
+   "case": "trend-1",
+   "new": {
+    "model": "gpt-6.2-sol",
+    "effort": "medium",
+    "seconds": 161.2,
+    "usage": {
+     "input_tokens": 37656,
+     "cached_input_tokens": 0,
+     "output_tokens": 7882
+    },
+    "reported_items": [
+     "agent_message"
+    ],
+    "validator": "accepted",
+    "line_break_left_unescaped": true
+   },
+   "production": {
+    "model": "gpt-6.1-sol",
+    "effort": "medium",
+    "usage": {
+     "input_tokens": 36085,
+     "cached_input_tokens": 6016,
+     "output_tokens": 7261
+    },
+    "validator": "accepted"
+   }
+  }
+ ],
+ "consecutive_inputs": {
+  "note": "first run, before the added news sentence; validators as committed, which read a line break left unescaped in a quote",
+  "tally": {
+   "review": {
+    "inputs": 16,
+    "new_refused": 3,
+    "production_refused": 3
+   },
+   "trend": {
+    "inputs": 5,
+    "new_refused": 0,
+    "production_refused": 0
+   }
+  },
+  "calls": [
+   {
+    "case": "review-0",
+    "new": {
+     "model": "gpt-6.2-sol",
+     "effort": "medium",
+     "seconds": 48.9,
+     "usage": {
+      "input_tokens": 23918,
+      "cached_input_tokens": 0,
+      "output_tokens": 2274
+     },
+     "reported_items": [
+      "agent_message"
+     ],
+     "validator": "accepted",
+     "line_break_left_unescaped": false
+    },
+    "production": {
+     "model": "gpt-6.1-sol",
+     "effort": "medium",
+     "state": "completed",
+     "error": null,
+     "usage": {
+      "input_tokens": 22349,
+      "cached_input_tokens": 6016,
+      "output_tokens": 1462
+     }
+    }
+   },
+   {
+    "case": "review-1",
+    "new": {
+     "model": "gpt-6.2-sol",
+     "effort": "medium",
+     "seconds": 62.3,
+     "usage": {
+      "input_tokens": 24808,
+      "cached_input_tokens": 0,
+      "output_tokens": 2913
+     },
+     "reported_items": [
+      "agent_message"
+     ],
+     "validator": "accepted",
+     "line_break_left_unescaped": false
+    },
+    "production": {
+     "model": "gpt-6.1-sol",
+     "effort": "medium",
+     "state": "completed",
+     "error": null,
+     "usage": {
+      "input_tokens": 23235,
+      "cached_input_tokens": 6016,
+      "output_tokens": 2748
+     }
+    }
+   },
+   {
+    "case": "review-2",
+    "new": {
+     "model": "gpt-6.2-sol",
+     "effort": "medium",
+     "seconds": 80.4,
+     "usage": {
+      "input_tokens": 22425,
+      "cached_input_tokens": 0,
+      "output_tokens": 3856
+     },
+     "reported_items": [
+      "agent_message"
+     ],
+     "validator": "accepted",
+     "line_break_left_unescaped": false
+    },
+    "production": {
+     "model": "gpt-6.1-sol",
+     "effort": "medium",
+     "state": "completed",
+     "error": null,
+     "usage": {
+      "input_tokens": 20850,
+      "cached_input_tokens": 6016,
+      "output_tokens": 3379
+     }
+    }
+   },
+   {
+    "case": "review-3",
+    "new": {
+     "model": "gpt-6.2-sol",
+     "effort": "medium",
+     "seconds": 87.9,
+     "usage": {
+      "input_tokens": 28432,
+      "cached_input_tokens": 7680,
+      "output_tokens": 4199
+     },
+     "reported_items": [
+      "agent_message"
+     ],
+     "validator": "accepted",
+     "line_break_left_unescaped": false
+    },
+    "production": {
+     "model": "gpt-6.1-sol",
+     "effort": "medium",
+     "state": "completed",
+     "error": null,
+     "usage": {
+      "input_tokens": 26861,
+      "cached_input_tokens": 0,
+      "output_tokens": 4061
+     }
+    }
+   },
+   {
+    "case": "review-4",
+    "new": {
+     "model": "gpt-6.2-sol",
+     "effort": "medium",
+     "seconds": 71.3,
+     "usage": {
+      "input_tokens": 23233,
+      "cached_input_tokens": 0,
+      "output_tokens": 3409
+     },
+     "reported_items": [
+      "agent_message"
+     ],
+     "validator": "refused: news_evidence_must_include_new_article",
+     "line_break_left_unescaped": false
+    },
+    "production": {
+     "model": "gpt-6.1-sol",
+     "effort": "medium",
+     "state": "blocked",
+     "error": "invalid_news_proposal",
+     "usage": null
+    }
+   },
+   {
+    "case": "review-5",
+    "new": {
+     "model": "gpt-6.2-sol",
+     "effort": "medium",
+     "seconds": 108.5,
+     "usage": {
+      "input_tokens": 29115,
+      "cached_input_tokens": 0,
+      "output_tokens": 5221
+     },
+     "reported_items": [
+      "agent_message"
+     ],
+     "validator": "refused: ValidationError: string_too_short",
+     "line_break_left_unescaped": false
+    },
+    "production": {
+     "model": "gpt-6.1-sol",
+     "effort": "medium",
+     "state": "completed",
+     "error": null,
+     "usage": {
+      "input_tokens": 27542,
+      "cached_input_tokens": 6016,
+      "output_tokens": 3639
+     }
+    }
+   },
+   {
+    "case": "review-6",
+    "new": {
+     "model": "gpt-6.2-sol",
+     "effort": "medium",
+     "seconds": 87.5,
+     "usage": {
+      "input_tokens": 24425,
+      "cached_input_tokens": 7680,
+      "output_tokens": 4217
+     },
+     "reported_items": [
+      "agent_message"
+     ],
+     "validator": "accepted",
+     "line_break_left_unescaped": false
+    },
+    "production": {
+     "model": "gpt-6.1-sol",
+     "effort": "medium",
+     "state": "completed",
+     "error": null,
+     "usage": {
+      "input_tokens": 22848,
+      "cached_input_tokens": 6016,
+      "output_tokens": 4777
+     }
+    }
+   },
+   {
+    "case": "review-7",
+    "new": {
+     "model": "gpt-6.2-sol",
+     "effort": "medium",
+     "seconds": 99.7,
+     "usage": {
+      "input_tokens": 25133,
+      "cached_input_tokens": 7680,
+      "output_tokens": 4823
+     },
+     "reported_items": [
+      "agent_message"
+     ],
+     "validator": "accepted",
+     "line_break_left_unescaped": false
+    },
+    "production": {
+     "model": "gpt-6.1-sol",
+     "effort": "medium",
+     "state": "completed",
+     "error": null,
+     "usage": {
+      "input_tokens": 23562,
+      "cached_input_tokens": 0,
+      "output_tokens": 4621
+     }
+    }
+   },
+   {
+    "case": "review-8",
+    "new": {
+     "model": "gpt-6.2-sol",
+     "effort": "medium",
+     "seconds": 55.2,
+     "usage": {
+      "input_tokens": 20782,
+      "cached_input_tokens": 0,
+      "output_tokens": 2613
+     },
+     "reported_items": [
+      "agent_message"
+     ],
+     "validator": "accepted",
+     "line_break_left_unescaped": false
+    },
+    "production": {
+     "model": "gpt-6.1-sol",
+     "effort": "medium",
+     "state": "completed",
+     "error": null,
+     "usage": {
+      "input_tokens": 19211,
+      "cached_input_tokens": 6016,
+      "output_tokens": 2830
+     }
+    }
+   },
+   {
+    "case": "review-9",
+    "new": {
+     "model": "gpt-6.2-sol",
+     "effort": "medium",
+     "seconds": 106.2,
+     "usage": {
+      "input_tokens": 25357,
+      "cached_input_tokens": 0,
+      "output_tokens": 5158
+     },
+     "reported_items": [
+      "agent_message"
+     ],
+     "validator": "accepted",
+     "line_break_left_unescaped": false
+    },
+    "production": {
+     "model": "gpt-6.1-sol",
+     "effort": "medium",
+     "state": "blocked",
+     "error": "invalid_news_proposal",
+     "usage": null
+    }
+   },
+   {
+    "case": "review-10",
+    "new": {
+     "model": "gpt-6.2-sol",
+     "effort": "medium",
+     "seconds": 69.1,
+     "usage": {
+      "input_tokens": 21424,
+      "cached_input_tokens": 0,
+      "output_tokens": 3292
+     },
+     "reported_items": [
+      "agent_message"
+     ],
+     "validator": "accepted",
+     "line_break_left_unescaped": false
+    },
+    "production": {
+     "model": "gpt-6.1-sol",
+     "effort": "medium",
+     "state": "completed",
+     "error": null,
+     "usage": {
+      "input_tokens": 19849,
+      "cached_input_tokens": 0,
+      "output_tokens": 2866
+     }
+    }
+   },
+   {
+    "case": "review-11",
+    "new": {
+     "model": "gpt-6.2-sol",
+     "effort": "medium",
+     "seconds": 92.3,
+     "usage": {
+      "input_tokens": 26436,
+      "cached_input_tokens": 7680,
+      "output_tokens": 4468
+     },
+     "reported_items": [
+      "agent_message"
+     ],
+     "validator": "accepted",
+     "line_break_left_unescaped": false
+    },
+    "production": {
+     "model": "gpt-6.1-sol",
+     "effort": "medium",
+     "state": "completed",
+     "error": null,
+     "usage": {
+      "input_tokens": 24865,
+      "cached_input_tokens": 6016,
+      "output_tokens": 3913
+     }
+    }
+   },
+   {
+    "case": "review-12",
+    "new": {
+     "model": "gpt-6.2-sol",
+     "effort": "medium",
+     "seconds": 88.0,
+     "usage": {
+      "input_tokens": 22649,
+      "cached_input_tokens": 7680,
+      "output_tokens": 4153
+     },
+     "reported_items": [
+      "agent_message"
+     ],
+     "validator": "accepted",
+     "line_break_left_unescaped": false
+    },
+    "production": {
+     "model": "gpt-6.1-sol",
+     "effort": "medium",
+     "state": "completed",
+     "error": null,
+     "usage": {
+      "input_tokens": 21074,
+      "cached_input_tokens": 6016,
+      "output_tokens": 4357
+     }
+    }
+   },
+   {
+    "case": "review-13",
+    "new": {
+     "model": "gpt-6.2-sol",
+     "effort": "medium",
+     "seconds": 92.4,
+     "usage": {
+      "input_tokens": 25527,
+      "cached_input_tokens": 7680,
+      "output_tokens": 4457
+     },
+     "reported_items": [
+      "agent_message"
+     ],
+     "validator": "refused: news_evidence_must_include_new_article",
+     "line_break_left_unescaped": false
+    },
+    "production": {
+     "model": "gpt-6.1-sol",
+     "effort": "medium",
+     "state": "completed",
+     "error": null,
+     "usage": {
+      "input_tokens": 23954,
+      "cached_input_tokens": 6016,
+      "output_tokens": 3230
+     }
+    }
+   },
+   {
+    "case": "review-14",
+    "new": {
+     "model": "gpt-6.2-sol",
+     "effort": "medium",
+     "seconds": 112.7,
+     "usage": {
+      "input_tokens": 29896,
+      "cached_input_tokens": 0,
+      "output_tokens": 5476
+     },
+     "reported_items": [
+      "agent_message"
+     ],
+     "validator": "accepted",
+     "line_break_left_unescaped": false
+    },
+    "production": {
+     "model": "gpt-6.1-sol",
+     "effort": "medium",
+     "state": "blocked",
+     "error": "invalid_news_proposal",
+     "usage": null
+    }
+   },
+   {
+    "case": "review-15",
+    "new": {
+     "model": "gpt-6.2-sol",
+     "effort": "medium",
+     "seconds": 62.8,
+     "usage": {
+      "input_tokens": 20040,
+      "cached_input_tokens": 0,
+      "output_tokens": 2998
+     },
+     "reported_items": [
+      "agent_message"
+     ],
+     "validator": "accepted",
+     "line_break_left_unescaped": false
+    },
+    "production": {
+     "model": "gpt-6.1-sol",
+     "effort": "medium",
+     "state": "completed",
+     "error": null,
+     "usage": {
+      "input_tokens": 18471,
+      "cached_input_tokens": 6016,
+      "output_tokens": 3618
+     }
+    }
+   },
+   {
+    "case": "trend-16",
+    "new": {
+     "model": "gpt-6.2-sol",
+     "effort": "medium",
+     "seconds": 174.2,
+     "usage": {
+      "input_tokens": 40344,
+      "cached_input_tokens": 7680,
+      "output_tokens": 8555
+     },
+     "reported_items": [
+      "agent_message"
+     ],
+     "validator": "accepted",
+     "line_break_left_unescaped": false
+    },
+    "production": {
+     "model": "gpt-6.1-sol",
+     "effort": "medium",
+     "state": "completed",
+     "error": null,
+     "usage": {
+      "input_tokens": 38763,
+      "cached_input_tokens": 6016,
+      "output_tokens": 6972
+     }
+    }
+   },
+   {
+    "case": "trend-17",
+    "new": {
+     "model": "gpt-6.2-sol",
+     "effort": "medium",
+     "seconds": 176.0,
+     "usage": {
+      "input_tokens": 40880,
+      "cached_input_tokens": 0,
+      "output_tokens": 8662
+     },
+     "reported_items": [
+      "agent_message"
+     ],
+     "validator": "accepted",
+     "line_break_left_unescaped": false
+    },
+    "production": {
+     "model": "gpt-6.1-sol",
+     "effort": "medium",
+     "state": "completed",
+     "error": null,
+     "usage": {
+      "input_tokens": 39305,
+      "cached_input_tokens": 6016,
+      "output_tokens": 8053
+     }
+    }
+   },
+   {
+    "case": "trend-18",
+    "new": {
+     "model": "gpt-6.2-sol",
+     "effort": "medium",
+     "seconds": 154.4,
+     "usage": {
+      "input_tokens": 35283,
+      "cached_input_tokens": 7680,
+      "output_tokens": 7563
+     },
+     "reported_items": [
+      "agent_message"
+     ],
+     "validator": "accepted",
+     "line_break_left_unescaped": false
+    },
+    "production": {
+     "model": "gpt-6.1-sol",
+     "effort": "medium",
+     "state": "completed",
+     "error": null,
+     "usage": {
+      "input_tokens": 33706,
+      "cached_input_tokens": 6016,
+      "output_tokens": 6807
+     }
+    }
+   },
+   {
+    "case": "trend-19",
+    "new": {
+     "model": "gpt-6.2-sol",
+     "effort": "medium",
+     "seconds": 165.4,
+     "usage": {
+      "input_tokens": 41774,
+      "cached_input_tokens": 0,
+      "output_tokens": 8129
+     },
+     "reported_items": [
+      "agent_message"
+     ],
+     "validator": "accepted",
+     "line_break_left_unescaped": true
+    },
+    "production": {
+     "model": "gpt-6.1-sol",
+     "effort": "medium",
+     "state": "completed",
+     "error": null,
+     "usage": {
+      "input_tokens": 40197,
+      "cached_input_tokens": 6016,
+      "output_tokens": 7861
+     }
+    }
+   },
+   {
+    "case": "trend-20",
+    "new": {
+     "model": "gpt-6.2-sol",
+     "effort": "medium",
+     "seconds": 171.4,
+     "usage": {
+      "input_tokens": 39212,
+      "cached_input_tokens": 0,
+      "output_tokens": 8421
+     },
+     "reported_items": [
+      "agent_message"
+     ],
+     "validator": "accepted",
+     "line_break_left_unescaped": false
+    },
+    "production": {
+     "model": "gpt-6.1-sol",
+     "effort": "medium",
+     "state": "completed",
+     "error": null,
+     "usage": {
+      "input_tokens": 37631,
+      "cached_input_tokens": 6016,
+      "output_tokens": 7290
+     }
+    }
+   }
+  ]
+ },
+ "news_with_the_added_sentence": [
+  {
+   "case": "review-4",
+   "before": "refused: news_evidence_must_include_new_article",
+   "after": {
+    "model": "gpt-6.2-sol",
+    "effort": "medium",
+    "seconds": 70.4,
+    "usage": {
+     "input_tokens": 23250,
+     "cached_input_tokens": 0,
+     "output_tokens": 3369
+    },
+    "reported_items": [
+     "agent_message"
+    ],
+    "validator": "refused: news_attributed_reporting_not_allowed"
+   }
+  },
+  {
+   "case": "review-13",
+   "before": "refused: news_evidence_must_include_new_article",
+   "after": {
+    "model": "gpt-6.2-sol",
+    "effort": "medium",
+    "seconds": 95.5,
+    "usage": {
+     "input_tokens": 25548,
+     "cached_input_tokens": 0,
+     "output_tokens": 4635
+    },
+    "reported_items": [
+     "agent_message"
+    ],
+    "validator": "accepted"
+   }
+  },
+  {
+   "case": "review-14",
+   "before": "accepted",
+   "after": {
+    "model": "gpt-6.2-sol",
+    "effort": "medium",
+    "seconds": 136.5,
+    "usage": {
+     "input_tokens": 29911,
+     "cached_input_tokens": 7680,
+     "output_tokens": 6664
+    },
+    "reported_items": [
+     "agent_message"
+    ],
+    "validator": "accepted"
+   }
+  },
+  {
+   "case": "first review-2",
+   "before": "refused: news_evidence_must_include_new_article",
+   "after": {
+    "model": "gpt-6.2-sol",
+    "effort": "medium",
+    "seconds": 105.1,
+    "usage": {
+     "input_tokens": 31283,
+     "cached_input_tokens": 0,
+     "output_tokens": 5104
+    },
+    "reported_items": [
+     "agent_message"
+    ],
+    "validator": "accepted"
+   }
+  },
+  {
+   "case": "review-1",
+   "before": "accepted",
+   "after": {
+    "model": "gpt-6.2-sol",
+    "effort": "medium",
+    "seconds": 74.0,
+    "usage": {
+     "input_tokens": 24825,
+     "cached_input_tokens": 0,
+     "output_tokens": 3565
+    },
+    "reported_items": [
+     "agent_message"
+    ],
+    "validator": "accepted"
+   }
+  },
+  {
+   "case": "review-3",
+   "before": "accepted",
+   "after": {
+    "model": "gpt-6.2-sol",
+    "effort": "medium",
+    "seconds": 93.8,
+    "usage": {
+     "input_tokens": 28449,
+     "cached_input_tokens": 7680,
+     "output_tokens": 4547
+    },
+    "reported_items": [
+     "agent_message"
+    ],
+    "validator": "accepted"
+   }
+  },
+  {
+   "case": "review-7",
+   "before": "accepted",
+   "after": {
+    "model": "gpt-6.2-sol",
+    "effort": "medium",
+    "seconds": 103.8,
+    "usage": {
+     "input_tokens": 25152,
+     "cached_input_tokens": 7680,
+     "output_tokens": 5026
+    },
+    "reported_items": [
+     "agent_message"
+    ],
+    "validator": "accepted"
+   }
+  },
+  {
+   "case": "review-11",
+   "before": "accepted",
+   "after": {
+    "model": "gpt-6.2-sol",
+    "effort": "medium",
+    "seconds": 88.4,
+    "usage": {
+     "input_tokens": 26453,
+     "cached_input_tokens": 7680,
+     "output_tokens": 4262
+    },
+    "reported_items": [
+     "agent_message"
+    ],
+    "validator": "accepted"
+   }
+  }
+ ],
+ "insight_invest_research": {
+  "note": "pairs are [gpt-6.2-sol, gpt-6.1-sol]; checked with Insight Invest's own schema and grounding code",
+  "calls": [
+   {
+    "case": "research-inst-extract-1",
+    "what": "institution report, whole document",
+    "schema": [
+     "schema ok",
+     "schema ok"
+    ],
+    "kept": {
+     "summary": [
+      5,
+      5
+     ],
+     "views": [
+      14,
+      14
+     ],
+     "mentions": [
+      2,
+      1
+     ],
+     "forecasts": [
+      26,
+      26
+     ],
+     "korea_mentions": [
+      1,
+      2
+     ]
+    },
+    "dropped": [
+     0,
+     0
+    ],
+    "same_topic_and_stance": [
+     14,
+     14,
+     14
+    ],
+    "same_forecast_number": [
+     26,
+     26,
+     26
+    ],
+    "new": {
+     "model": "gpt-6.2-sol",
+     "effort": "medium",
+     "seconds": 101.6,
+     "usage": {
+      "input_tokens": 39796,
+      "cached_input_tokens": 7680,
+      "output_tokens": 4929
+     },
+     "reported_items": [
+      "agent_message"
+     ]
+    },
+    "production_usage": {
+     "input_tokens": 38133,
+     "cached_input_tokens": 5888,
+     "output_tokens": 4448
+    }
+   },
+   {
+    "case": "research-inst-extract-2",
+    "what": "institution report, whole document",
+    "schema": [
+     "schema ok",
+     "schema ok"
+    ],
+    "kept": {
+     "summary": [
+      5,
+      5
+     ],
+     "views": [
+      5,
+      3
+     ],
+     "mentions": [
+      8,
+      10
+     ],
+     "forecasts": [
+      6,
+      6
+     ],
+     "korea_mentions": [
+      0,
+      0
+     ]
+    },
+    "dropped": [
+     0,
+     0
+    ],
+    "same_topic_and_stance": [
+     3,
+     5,
+     3
+    ],
+    "same_forecast_number": [
+     6,
+     6,
+     6
+    ],
+    "new": {
+     "model": "gpt-6.2-sol",
+     "effort": "medium",
+     "seconds": 46.0,
+     "usage": {
+      "input_tokens": 25063,
+      "cached_input_tokens": 7680,
+      "output_tokens": 2136
+     },
+     "reported_items": [
+      "agent_message"
+     ]
+    },
+    "production_usage": {
+     "input_tokens": 23480,
+     "cached_input_tokens": 0,
+     "output_tokens": 1835
+    }
+   },
+   {
+    "case": "research-inst-review-3",
+    "what": "institution report, second reading",
+    "schema": [
+     "schema ok",
+     "schema ok"
+    ],
+    "same_verdicts": true,
+    "new": {
+     "model": "gpt-6.2-sol",
+     "effort": "medium",
+     "seconds": 7.5,
+     "usage": {
+      "input_tokens": 10835,
+      "cached_input_tokens": 0,
+      "output_tokens": 201
+     },
+     "reported_items": [
+      "agent_message"
+     ]
+    },
+    "production_usage": {
+     "input_tokens": 9266,
+     "cached_input_tokens": 0,
+     "output_tokens": 212
+    }
+   },
+   {
+    "case": "research-lib-review-4",
+    "what": "library paper, second reading",
+    "schema": [
+     "schema ok",
+     "schema ok"
+    ],
+    "grounded": [
+     "accepted",
+     "accepted"
+    ],
+    "new": {
+     "model": "gpt-6.2-sol",
+     "effort": "medium",
+     "seconds": 30.5,
+     "usage": {
+      "input_tokens": 13385,
+      "cached_input_tokens": 7680,
+      "output_tokens": 1366
+     },
+     "reported_items": [
+      "agent_message"
+     ]
+    },
+    "production_usage": {
+     "input_tokens": 11814,
+     "cached_input_tokens": 0,
+     "output_tokens": 1028
+    }
+   },
+   {
+    "case": "research-lib-draft-5",
+    "what": "library paper, first reading",
+    "schema": [
+     "schema ok",
+     "schema ok"
+    ],
+    "grounded": [
+     "accepted",
+     "accepted"
+    ],
+    "new": {
+     "model": "gpt-6.2-sol",
+     "effort": "medium",
+     "seconds": 15.2,
+     "usage": {
+      "input_tokens": 11399,
+      "cached_input_tokens": 0,
+      "output_tokens": 592
+     },
+     "reported_items": [
+      "agent_message"
+     ]
+    },
+    "production_usage": {
+     "input_tokens": 9826,
+     "cached_input_tokens": 0,
+     "output_tokens": 586
+    }
+   }
+  ]
+ }
+}
