@@ -79,11 +79,11 @@ class BoardStorage:
 
 
 class MarketDesk:
-    def __init__(self, company, provider, storage=None, filings=disclosures.recent, clock=schedule.utcnow):
+    def __init__(self, company, provider, storage=None, filings=None, clock=schedule.utcnow):
         self.company, self.provider = company, provider
         self.store, self.storage = DeskStore(company), storage
         self.opening = threading.Lock()
-        self.filings, self.clock = filings, clock
+        self.filings, self.clock = filings or disclosures.Filings(company).recent, clock
 
     def open_storage(self):
         """One client for the board and the tech feed, whose loops start together: this worker's memory is tight."""
@@ -94,8 +94,12 @@ class MarketDesk:
             return self.storage
 
     def session(self, at):
+        return self.trading(at, time(9))
+
+    def trading(self, at, start):
+        """Whether AT is on a trading day, from START to five minutes after the close."""
         local = at.astimezone(schedule.KST)
-        if local.time() < time(9) or local.time() > time(16, 40):
+        if local.time() < start or local.time() > time(16, 40):
             return False
         close = schedule.close("KR", local.date(), schedule.overrides(self.company.settings))
         return close is not None and at <= close + timedelta(minutes=5)
@@ -125,14 +129,16 @@ class MarketDesk:
             market = self.read_market(at)
         except Exception as exc:
             LOG.warning("Market desk KRX input unavailable: %s", type(exc).__name__)
-        filings, filings_at = [], None
-        if active:
+        filings, filings_at, tried_at = [], None, None
+        # DART opens at seven. Reading from then on dates the morning's filings; the desk lists them from the open.
+        if self.trading(at, time(7)):
+            tried_at = at.isoformat()
             try:
                 filings = self.filings(at)
-                filings_at = at.isoformat()
+                filings_at = tried_at
             except Exception as exc:
-                LOG.warning("Market desk disclosures unavailable: %s", type(exc).__name__)
-        self.store.publish(at, market, filings, filings_at, active, storage.write)
+                LOG.warning("Market desk disclosures unavailable: %s", disclosures.reason(exc))
+        self.store.publish(at, market, filings, filings_at, tried_at, active, storage.write)
         local = at.astimezone(schedule.KST)
         frequent = local.weekday() < 5 and time(6, 30) <= local.time() < time(20, 30)
         return {"state": "published", "active": active, "next_delay": 300 if frequent else 1800}

@@ -71,6 +71,8 @@ class Settings(BaseSettings):
     briefing_enabled: bool = False
     insight_market_bucket: str = ""
     insight_market_credential_endpoint: str = ""
+    # The owner's OpenDART key for the board's company filings (docs/adr/0057).
+    dart_api_key_file: Path | None = None
     # Intraday market notes for Insight Invest (scheduled and on sharp moves) and market-action alerts on the board.
     insight_notes_enabled: bool = False
     briefing_publish_enabled: bool = False
