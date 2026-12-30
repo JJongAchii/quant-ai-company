@@ -39,7 +39,7 @@ class Dart:
         self.rows, self.originals, self.lists, self.reads = [], {}, [], []
         self.refusal, self.waited = None, lambda: None
 
-    def file(self, receipt, company="한전산업", report="[기재정정]단일판매ㆍ공급계약체결", market="Y", original=None):
+    def file(self, receipt, company="한전산업", report="단일판매ㆍ공급계약체결", market="Y", original=None):
         self.rows.insert(0, {"corp_code": "00159616", "corp_name": company, "stock_code": "130660", "corp_cls": market,
                              "report_nm": report, "rcept_no": receipt, "flr_nm": company, "rcept_dt": receipt[:8], "rm": "유"})
         self.originals[receipt] = original or httpx.Response(200, content=packed(receipt))
@@ -98,7 +98,19 @@ def test_a_filing_keeps_the_form_the_desk_has_always_read(filings, dart):
         "title": "(유가)한전산업 - [기재정정]단일판매ㆍ공급계약체결 (자회사의 주요경영사항)",
         "url": "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261230800182",
         "content": "단일판매ㆍ공급계약 체결 계약금액(원) 12,300,000,000 매출액 대비(%) 65.3"}
-    assert editor.material_filing(doc, [])
+
+
+@pytest.mark.parametrize(("report", "news"), [
+    ("단일판매ㆍ공급계약체결(자율공시)", True),
+    ("[기재정정]단일판매ㆍ공급계약체결", False),
+    ("[첨부정정]단일판매ㆍ공급계약체결(자회사의 주요경영사항)", False),
+    ("[기재정정]생산중단", True),
+])
+def test_a_corrected_supply_contract_is_not_news(filings, dart, report, news):
+    dart.file("20261230800182", report=report)
+    [doc] = filings(AT)
+    assert editor.material_filing(doc, []) is news
+    assert editor.material_filing(doc, [doc["company"]]) is news  # a large company makes no exception
 
 
 def test_only_material_filings_of_kospi_and_kosdaq_companies_are_read(filings, dart):
