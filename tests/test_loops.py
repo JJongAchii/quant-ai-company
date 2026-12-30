@@ -66,11 +66,13 @@ async def test_loops_in_one_lane_never_tick_together():
         return inner
 
     tasks = [asyncio.create_task(run(Loop(name, tick(name), timeout=1, delay=0, lane=lane))) for name in "abc"]
-    await asyncio.sleep(0.2)
+    async with asyncio.timeout(30):  # count ticks, not how many fit in a moment: a busy process pauses
+        while len(overlaps) < 7:
+            await asyncio.sleep(0.01)
     for task in tasks:
         task.cancel()
     await asyncio.gather(*tasks, return_exceptions=True)
-    assert len(overlaps) > 6 and max(overlaps) == 1
+    assert max(overlaps) == 1
 
 
 async def test_the_wait_after_a_tick_sees_its_result_or_none_after_failures():
