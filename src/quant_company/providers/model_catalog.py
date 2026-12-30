@@ -17,7 +17,7 @@ from .codex_runner import (
 
 MAX_BYTES = 512 * 1024
 MODEL_ID = r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}"
-EFFORTS = {"none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"}
+EFFORTS = {"none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "persistent"}
 
 
 def validate_models(rows):

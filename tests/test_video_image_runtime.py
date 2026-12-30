@@ -52,7 +52,8 @@ class FakeCodex:
             events = [{"type": "thread.started", "thread_id": thread}, {"type": "turn.failed", "error": self.failed}]
             return ProcessResult(1, "\n".join(json.dumps(e) for e in events).encode(), b"")
         events = [{"type": "thread.started", "thread_id": thread}, {"type": "turn.started"}]
-        events += [{"type": "item.completed", "item": {"id": f"i{n}", "type": kind, "text": "done"}}
+        events += [{"type": "item.completed", "item": {"id": f"i{n}", "text": "done",
+                                                       **(kind if isinstance(kind, dict) else {"type": kind})}}
                    for n, kind in enumerate(self.items)]
         events += [{"type": "turn.completed", "usage": {"input_tokens": 20177, "output_tokens": 184}}]
         return ProcessResult(0, "\n".join(json.dumps(e) for e in events).encode(), b"")
@@ -71,7 +72,9 @@ def request(**extra):
 
 
 async def test_one_request_id_generates_one_image_and_replays_the_receipt(tmp_path):
-    images, codex = runner(tmp_path)
+    # The CLI reports the image tool and the code-mode call it runs in before the final message.
+    images, codex = runner(tmp_path, items=({"type": "tool_call", "tool": "exec"},
+                                            {"type": "tool_call", "tool": "image_generation"}, "agent_message"))
     first = await images.run(request())
     assert first["width"] == 64 and first["height"] == 36 and first["media_type"] == "image/png"
     assert first["sha256"] == hashlib.sha256((tmp_path / "jobs" / f"{JOB}.png").read_bytes()).hexdigest()
@@ -82,7 +85,8 @@ async def test_one_request_id_generates_one_image_and_replays_the_receipt(tmp_pa
     argv = execs[0]["argv"]
     assert "features.image_generation=true" in argv and "features.shell_tool=false" in argv
     assert "features.code_mode_host=true" in argv
-    assert "features.unified_exec=false" in argv and 'web_search="disabled"' in argv and argv[-1] == "-"
+    assert "features.unified_exec=false" in argv and argv[argv.index("--web-search") + 1] == "disabled" and argv[-1] == "-"
+    assert argv[argv.index("--effort") + 1] == "low" and "--no-subagents" in argv
     assert execs[0]["stdin"].startswith(b"Generate exactly one image") and "OPENAI_API_KEY" not in execs[0]["env"]
     with pytest.raises(ProviderFault) as reused:  # the same ID can never name a different image
         await images.run(request(reasoning_effort="high"))
@@ -97,10 +101,11 @@ async def test_turns_without_an_image_or_outside_image_generation_are_not_run_ag
     with pytest.raises(ProviderFault) as replay:
         await images.run(request())
     assert replay.value.code == "invalid_output" and len([c for c in codex.calls if c["argv"][1] == "exec"]) == 1
-    tool, _ = runner(tmp_path / "tool", items=("agent_message", "command_execution"))
-    with pytest.raises(ProviderFault) as escaped:
-        await tool.run(request())
-    assert escaped.value.code == "uncertain"
+    for name, action in (("command", "command_execution"), ("shell", {"type": "tool_call", "tool": "local_shell"})):
+        tool, _ = runner(tmp_path / name, items=("agent_message", action))
+        with pytest.raises(ProviderFault) as escaped:
+            await tool.run(request())
+        assert escaped.value.code == "uncertain"
 
 
 async def test_quota_is_definitive_and_an_interrupted_generation_is_uncertain(tmp_path):

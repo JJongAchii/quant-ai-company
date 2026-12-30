@@ -19,7 +19,7 @@ from quant_company.providers.codex_runtime import create_app
 async def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--request-id", required=True)
-    parser.add_argument("--model", default="gpt-5.6-luna")
+    parser.add_argument("--model", default="gpt-6-luna")
     parser.add_argument("--output", type=Path, default=Path(".local/codex-smoke.json"))
     args = parser.parse_args()
     runner = CodexRunner(RunnerConfig(codex_home=Path(os.environ["CODEX_HOME"]),

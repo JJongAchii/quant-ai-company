@@ -66,14 +66,25 @@ jobs:
       - name: Install the reviewed Linux distribution
         env:
           NPM_CONFIG_PREFIX: ${{ runner.temp }}/company-codex
-        run: |
-          node deploy/install-codex.cjs src/quant_company/providers/codex_release.json
-          echo "$NPM_CONFIG_PREFIX/bin" >> "$GITHUB_PATH"
-      - name: Real CLI config and catalog protocol; empty auth, no inference
+        run: node deploy/install-codex.cjs src/quant_company/providers/codex_release.json
+      - name: Real CLI config, events and catalog protocol; empty auth, no inference
         env:
-          CODEX_CONFIG_PROBE: '1'
-          CODEX_CATALOG_PROBE_BIN: ${{ runner.temp }}/company-codex/bin/codex
-        run: uv run --frozen pytest -q --basetemp "$RUNNER_TEMP/codex-protocol-tests" tests/test_codex_config_probe.py tests/test_model_catalog.py
+          UV_PYTHON: '3.12'
+        # The image and limits of codex-runtime (deploy/Dockerfile, deploy/compose.yaml): the preflight refuses any
+        # line the CLI adds to stderr, and a warning can depend on the container.
+        run: |
+          uv sync --frozen
+          install -d -m 0777 "$RUNNER_TEMP/state"
+          docker run --rm --init --user 10001:10001 --read-only --tmpfs /tmp:size=64m,mode=1777 --cap-drop ALL \
+            --security-opt no-new-privileges:true --pids-limit 128 --memory 512m --cpus 1 \
+            --volume "$PWD:$PWD:ro" --workdir "$PWD" --volume "$RUNNER_TEMP/company-codex:/codex:ro" \
+            --volume "$(command -v node):/usr/local/bin/node:ro" --volume "$RUNNER_TEMP/state:/state" \
+            --env HOME=/home --env PATH=/codex/bin:/usr/local/bin:/usr/bin:/bin --env PYTHONDONTWRITEBYTECODE=1 \
+            --env PYTHONPATH="$PWD/src:$PWD/.venv/lib/python3.12/site-packages" \
+            --env CODEX_CONFIG_PROBE=1 --env CODEX_CATALOG_PROBE_BIN=/codex/bin/codex \
+            python:3.12-slim-bookworm@sha256:782412e85d0f0984994c290652577d4018aff08145c85b262bb63dc0c7522254 \
+            python -m pytest -q -p no:cacheprovider --basetemp /state/tests \
+            tests/test_codex_config_probe.py tests/test_model_catalog.py
 
 # No repository/production secrets, model calls, deployments or PR write token.
 # qdata integration is separately pinned and verified; core tests need no private checkout.

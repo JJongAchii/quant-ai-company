@@ -47,7 +47,7 @@ DISABLED_FEATURES = (
     "computer_use", "browser_use", "browser_use_external", "browser_use_full_cdp_access",
     "code_mode", "code_mode_host", "code_mode_only", "image_generation", "view_image",
     "skill_mcp_dependency_install", "skill_search", "memories", "goals", "sleep_tool",
-    "tool_suggest", "workspace_dependencies", "unbounded_connection_retries",
+    "tool_suggest", "workspace_dependencies", "unbounded_connection_retries", "statsig_gates",
 )
 
 # An outer string envelope avoids a strict-schema incompatibility with the shared
@@ -137,17 +137,11 @@ def output_schema(request):
     return schema
 
 
-def strict_json(raw: str | bytes, *, cli_web_event: bool = False) -> Any:
+def strict_json(raw: str | bytes) -> Any:
     def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
         result = {}
-        # CLI 0.154.0 flattens the standalone web-call ID onto its item ID.
-        # Accept only that observed transport quirk, never duplicate model JSON.
-        web_ids = [value for key, value in pairs if key == "id"]
-        web_item = (cli_web_event and ("type", "web_search") in pairs and len(web_ids) == 2
-                    and isinstance(web_ids[0], str) and re.fullmatch(r"item_[0-9]+", web_ids[0])
-                    and isinstance(web_ids[1], str) and re.fullmatch(r"exec-[a-zA-Z0-9-]{1,100}", web_ids[1]))
         for key, value in pairs:
-            if key in result and not (key == "id" and web_item):
+            if key in result:
                 raise ValueError("Duplicate JSON key")
             result[key] = value
         return result
@@ -322,29 +316,38 @@ def safe_environment(config: RunnerConfig, source: Mapping[str, str]) -> dict[st
     return result
 
 
+def conversation_flags(*, web_search: bool, effort: str | None, resumed: bool = False) -> list[str]:
+    """Settings the pinned CLI takes as flags. As `-c` keys each prints a deprecation warning, and the configuration
+    preflight treats any extra stderr line as a rejected configuration. Agents and memories have flags only for a new
+    conversation; a resumed one takes their keys without a warning."""
+    return ["--web-search", "live" if web_search else "disabled",
+            *(["--effort", effort] if effort is not None else []),
+            *(["-c", "agents.enabled=false", "-c", "memories.use_memories=false"] if resumed else
+              ["--no-subagents", "--no-read-memories"])]
+
+
 def cli_command(config: RunnerConfig, request: ProviderRequest, work_dir: Path, schema_path: Path,
                 resume_thread: str | None = None) -> list[str]:
     argv = [config.codex_bin, "exec", "--ignore-user-config", "--ignore-rules", "--strict-config",
             "--sandbox", "read-only", "--skip-git-repo-check", "--json", "--color", "never",
-            "--model", request.model, "--cd", str(work_dir), "--output-schema", str(schema_path)]
+            "--model", request.model, "--cd", str(work_dir), "--output-schema", str(schema_path),
+            *conversation_flags(web_search=request.web_search, effort=request.reasoning_effort,
+                                resumed=resume_thread is not None)]
     if request.session is None:
         argv.append("--ephemeral")
     overrides = [
         'forced_login_method="chatgpt"', 'cli_auth_credentials_store="file"',
         'model_provider="openai"', 'approval_policy="never"',
-        'web_search="live"' if request.web_search else 'web_search="disabled"',
         "mcp_servers={}", "apps._default.enabled=false", "notify=[]",
-        "agents.enabled=false",
+        "tools.experimental_request_user_input.enabled=false",
         "allow_login_shell=false", 'shell_environment_policy.inherit="none"',
         "project_doc_max_bytes=0", "project_doc_fallback_filenames=[]", 'history.persistence="none"',
         "hide_agent_reasoning=true", "show_raw_agent_reasoning=false", "features.skip_host_skill_discovery=true",
-        "memories.generate_memories=false", "memories.use_memories=false",
+        "memories.generate_memories=false",
         # The strict override validator accepts the dynamic path in a TOML
         # table, not as a quoted segment of a dotted override key.
         f"projects={{ {json.dumps(str(work_dir))} = {{ trust_level=\"untrusted\" }} }}",
     ]
-    if request.reasoning_effort is not None:
-        overrides.append(f"model_reasoning_effort={json.dumps(request.reasoning_effort)}")
     # Responses Lite models expose search through the code-mode bridge. Its
     # capability set still excludes shell, files, apps, MCP and agent spawning.
     bridge = {"code_mode", "code_mode_host", "code_mode_only"} if request.web_search else set()
@@ -394,12 +397,24 @@ def cli_prompt(request: ProviderRequest) -> bytes:
     ).encode()
 
 
+def contained_call(item: dict[str, Any]) -> bool:
+    """Whether a reported call is one of the tools the pinned CLI always offers and that cannot act outside the turn.
+
+    `exec` and `wait` are the code-mode sandbox through which web search runs. Besides search it holds only the clock,
+    the MCP listings (no server is configured) and file patches, which the read-only sandbox refuses; a search, command
+    or file change made there is also reported as its own item. A note to the user reaches nobody here.
+    """
+    if item.get("type") == "tool_call":
+        return item.get("tool") in {"exec", "wait", "send_message_to_user_async"}
+    return (item.get("type") == "mcp_tool_call" and item.get("server") == "codex"
+            and item.get("tool") in {"list_mcp_resources", "list_mcp_resource_templates"})
+
+
 def parse_result(request: ProviderRequest, process: ProcessResult, quota_retry_seconds: int) -> ProviderResponse:
     """Only a completed turn and valid typed final message can commit success."""
     phase = "events"
     try:
-        events = [strict_json(line, cli_web_event=request.web_search)
-                  for line in process.stdout.splitlines() if line.strip()]
+        events = [strict_json(line) for line in process.stdout.splitlines() if line.strip()]
         if any(not isinstance(event, dict) for event in events):
             raise ValueError("Invalid event")
         completed = [event for event in events if event.get("type") == "turn.completed"]
@@ -415,10 +430,11 @@ def parse_result(request: ProviderRequest, process: ProcessResult, quota_retry_s
         permitted = {"agent_message", "reasoning", "todo_list", "error"}
         if request.web_search:
             permitted.add("web_search")
-        if any(item.get("type") not in permitted for item in items):
+        if any(item.get("type") not in permitted and not contained_call(item) for item in items):
             raise ProviderFault("uncertain", "Codex reported an unexpected tool action; operator review is required.")
         web_searches = [
-            {"id": item["id"], "query": item.get("query", ""), "action": item.get("action")}
+            # The CLI numbers its items and gives the search's own ID beside; a Claude search has only its own ID.
+            {"id": item.get("call_id") or item["id"], "query": item.get("query", ""), "action": item.get("action")}
             for event in events if event.get("type") == "item.completed"
             for item in [event.get("item", {})] if item.get("type") == "web_search"
         ]
