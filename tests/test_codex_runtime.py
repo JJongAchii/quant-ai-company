@@ -104,7 +104,7 @@ if mode == 'tool':
     event({'type': 'item.started', 'item': {'type': 'command_execution', 'command': 'unsafe'}})
 if control.get('tool_type'):
     event({'type': 'item.completed', 'item': {'id': 'tool-1', 'type': control['tool_type'],
-        **({'action': control['tool_action']} if 'tool_action' in control else {})}})
+        **control.get('tool_fields', {})}})
 if mode == 'nonfinite':
     decision = {'say': '', 'status': 'continue', 'tools': [{'name': 'calculate', 'arguments': {'x': float('nan')}}]}
 event({'type': 'item.completed', 'item': {'id': 'i1', 'type': 'agent_message',
@@ -140,13 +140,17 @@ def fake_codex(tmp_path):
     return config, configure, calls
 
 
+def option(args, flag):
+    return args[args.index(flag) + 1]
+
+
 async def test_scoped_native_search_preserves_observed_events(fake_codex, request_model):
     config, configure, calls = fake_codex
-    configure(tool_type="web_search")
+    configure(tool_type="web_search", tool_fields={"call_id": "exec-abc", "query": "latest"})
     request = request_model.model_copy(update={"web_search": True})
     response = await runner_for(config).run(request)
-    assert response.web_searches[0].id == "tool-1"
-    assert 'web_search="live"' in calls()[0]["args"]
+    assert response.web_searches[0].id == "exec-abc"  # the search's own ID, not the item number beside it
+    assert option(calls()[0]["args"], "--web-search") == "live"
     assert 'features.shell_tool=false' in calls()[0]["args"]
     assert all('features.' + feature + '=true' in calls()[0]['args']
                for feature in ('code_mode', 'code_mode_host', 'code_mode_only'))
@@ -300,7 +304,7 @@ async def test_direct_quant_discovery_preserves_native_trace_and_immutable_recei
 
     config, configure, calls = fake_codex
     value = {"results": [{"url": "https://arxiv.org/abs/2609.12345", "title": "Research", "snippet": "Candidate"}]}
-    configure(direct=value, tool_type="web_search", tool_action={"type": "search", "queries": ["quant research"]})
+    configure(direct=value, tool_type="web_search", tool_fields={"action": {"type": "search", "queries": ["quant research"]}})
     request = ProviderRequest(request_id="quant-feed-search", model="model", prompt="Find papers", web_search=True,
                               output_contract="quant_search_v1")
     result = await runner_for(config).run(request)
@@ -313,7 +317,7 @@ async def test_direct_quant_discovery_preserves_native_trace_and_immutable_recei
     assert await runner_for(config).run(request) == result
     assert len(calls()) == 1
     assert calls()[0]["schema"]["properties"]["results"]["maxItems"] == 8
-    assert 'web_search="live"' in calls()[0]["args"]
+    assert option(calls()[0]["args"], "--web-search") == "live"
     assert b"Your only native execution tool is live web search" in cli_prompt(request)
     with pytest.raises(ProviderFault, match="different input"):
         await runner_for(config).run(request.model_copy(update={"output_contract": "agent_decision"}))
@@ -339,26 +343,24 @@ async def test_quant_structured_output_rejects_company_action(fake_codex):
 
 async def test_max_effort_is_explicit_and_bound_to_the_durable_request(fake_codex, request_model):
     config, _, calls = fake_codex
-    request = request_model.model_copy(update={"model": "gpt-6-astra", "reasoning_effort": "max"})
+    request = request_model.model_copy(update={"model": "gpt-6.3-astra", "reasoning_effort": "max"})
     result = await runner_for(config).run(request)
-    assert 'model_reasoning_effort="max"' in calls()[0]["args"]
+    assert option(calls()[0]["args"], "--effort") == "max"
     receipt = json.loads((config.jobs_dir / f"{request.request_id}.json").read_text())
-    assert receipt["requested_execution"] == {"model": "gpt-6-astra", "reasoning_effort": "max"}
+    assert receipt["requested_execution"] == {"model": "gpt-6.3-astra", "reasoning_effort": "max"}
     assert await runner_for(config).run(request) == result
     with pytest.raises(ProviderFault, match="different input"):
         await runner_for(config).run(request.model_copy(update={"reasoning_effort": "high"}))
     assert len(calls()) == 1
 
 
-def test_pinned_cli_duplicate_web_item_id_is_narrowly_normalized():
+def test_duplicate_json_keys_are_refused():
     from quant_company.providers.codex_runner import strict_json
 
-    event = '{"type":"item.completed","item":{"id":"item_2","type":"web_search","id":"exec-abc","query":"latest"}}'
-    assert strict_json(event, cli_web_event=True)['item']['id'] == 'exec-abc'
-    for raw in [event, '{"id":"item_1","id":"exec-abc","type":"agent_message"}',
-                '{"id":"item_1","id":"exec-abc","type":"web_search","query":"one","query":"two"}']:
+    for raw in ['{"type":"item.completed","item":{"id":"item_2","type":"web_search","id":"exec-abc"}}',
+                '{"id":"item_1","id":"exec-abc","type":"agent_message"}']:
         with pytest.raises(ValueError, match='Duplicate JSON key'):
-            strict_json(raw, cli_web_event=raw != event)
+            strict_json(raw)
 
 
 @pytest.fixture
@@ -545,6 +547,28 @@ async def test_diagnostics_do_not_allow_executable_tool_items(fake_codex, reques
     assert caught.value.code == "uncertain"
 
 
+RESOURCES = {"server": "codex", "tool": "list_mcp_resources"}
+
+
+@pytest.mark.parametrize("tool_type,fields,accepted", [
+    ("tool_call", {"tool": "exec"}, True), ("tool_call", {"tool": "wait"}, True),
+    ("tool_call", {"tool": "send_message_to_user_async"}, True), ("mcp_tool_call", RESOURCES, True),
+    ("tool_call", {"tool": "local_shell"}, False), ("tool_call", {"tool": "request_user_input_async"}, False),
+    ("tool_call", {"tool": "image_generation"}, False), ("tool_call", {}, False),
+    ("mcp_tool_call", {**RESOURCES, "server": "other"}, False),
+    ("mcp_tool_call", {**RESOURCES, "tool": "read_mcp_resource"}, False),
+])
+async def test_only_calls_that_stay_inside_the_turn_are_accepted(fake_codex, request_model, tool_type, fields, accepted):
+    config, configure, _ = fake_codex
+    configure(tool_type=tool_type, tool_fields=fields)
+    if accepted:
+        assert (await runner_for(config).run(request_model)).decision.status == "complete"
+        return
+    with pytest.raises(ProviderFault) as caught:
+        await runner_for(config).run(request_model)
+    assert caught.value.code == "uncertain"
+
+
 async def test_child_environment_and_cli_capabilities_are_restricted(fake_codex, request_model):
     config, _, calls = fake_codex
     source = {"PATH": os.environ["PATH"], "HOME": str(config.codex_home.parent),
@@ -560,8 +584,11 @@ async def test_child_environment_and_cli_capabilities_are_restricted(fake_codex,
     assert args[5] == "read-only"
     for setting in ('forced_login_method="chatgpt"', 'model_provider="openai"', "features.hooks=false",
                     "features.shell_tool=false", "features.apps=false", "mcp_servers={}",
-                    "features.multi_agent=false", "features.computer_use=false", "features.plugins=false"):
+                    "features.multi_agent=false", "features.computer_use=false", "features.plugins=false",
+                    "features.statsig_gates=false", "tools.experimental_request_user_input.enabled=false",
+                    "--no-subagents", "--no-read-memories"):
         assert setting in args
+    assert option(args, "--web-search") == "disabled"
     assert not any("dangerously" in arg for arg in args)
     assert request_model.prompt not in args
     assert request_model.prompt in call["stdin"]

@@ -33,6 +33,8 @@ from .codex_runner import (
     ProcessRunner,
     RunnerConfig,
     atomic_json,
+    contained_call,
+    conversation_flags,
     safe_environment,
     strict_json,
 )
@@ -70,24 +72,29 @@ def request_digest(request: ImageRequest) -> str:
 def image_command(config: RunnerConfig, request: ImageRequest, work_dir: Path) -> list[str]:
     overrides = [
         'forced_login_method="chatgpt"', 'cli_auth_credentials_store="file"', 'model_provider="openai"',
-        'approval_policy="never"', 'web_search="disabled"', "mcp_servers={}", "apps._default.enabled=false",
-        "notify=[]", "agents.enabled=false", "allow_login_shell=false", 'shell_environment_policy.inherit="none"',
+        'approval_policy="never"', "mcp_servers={}", "apps._default.enabled=false", "notify=[]",
+        "tools.experimental_request_user_input.enabled=false",
+        "allow_login_shell=false", 'shell_environment_policy.inherit="none"',
         "project_doc_max_bytes=0", "project_doc_fallback_filenames=[]", 'history.persistence="none"',
         "hide_agent_reasoning=true", "show_raw_agent_reasoning=false", "features.skip_host_skill_discovery=true",
-        "memories.generate_memories=false", "memories.use_memories=false",
+        "memories.generate_memories=false",
         f"projects={{ {json.dumps(str(work_dir))} = {{ trust_level=\"untrusted\" }} }}",
-        f"model_reasoning_effort={json.dumps(request.reasoning_effort)}",
     ]
     # The shared runtime's disabled feature list, except the built-in image tool and the code-mode bridge that exposes
-    # it (Codex 0.160.1: "code-mode host is disabled" otherwise). The bridge is what codex-runtime already enables
+    # it ("code-mode host is disabled" otherwise). The bridge is what codex-runtime already enables
     # for web search; its capability set still excludes shell, files, apps, MCP and agent spawning.
     overrides += [f"features.{name}={'true' if name in IMAGE_FEATURES else 'false'}" for name in DISABLED_FEATURES]
     argv = [config.codex_bin, "exec", "--ignore-user-config", "--ignore-rules", "--strict-config", "--sandbox",
             "read-only", "--skip-git-repo-check", "--json", "--color", "never", "--model", request.model,
-            "--cd", str(work_dir), "--ephemeral"]
+            "--cd", str(work_dir), *conversation_flags(web_search=False, effort=request.reasoning_effort), "--ephemeral"]
     for override in overrides:
         argv += ["-c", override]
     return [*argv, "-"]
+
+
+def permitted(item: dict) -> bool:
+    return (item.get("type") in PERMITTED_ITEMS or contained_call(item)
+            or item.get("type") == "tool_call" and item.get("tool") == "image_generation")
 
 
 def parse_events(stdout: bytes, returncode: int) -> tuple[str, dict]:
@@ -101,7 +108,7 @@ def parse_events(stdout: bytes, returncode: int) -> tuple[str, dict]:
             raise ValueError("Invalid item")
     except (ValueError, TypeError):
         raise ProviderFault("uncertain", "Codex events could not be read; reconcile before replacing it.") from None
-    if any(item.get("type") not in PERMITTED_ITEMS for item in items):
+    if not all(map(permitted, items)):
         raise ProviderFault("uncertain", "Codex reported an action outside image generation.")
     completed = [e for e in events if e.get("type") == "turn.completed"]
     failed = [e for e in events if e.get("type") in ("turn.failed", "error")]

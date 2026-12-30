@@ -462,6 +462,22 @@ def test_shared_article_merge_and_unknown_quotes_are_rejected(trend):
         validate_draft(good, bundle)
 
 
+def test_a_line_break_left_unescaped_in_an_exact_quote_is_accepted(trend):
+    ingest(trend)
+    morning(trend)
+    bundle = trend.freeze()["bundle"]
+    bundle["candidates"][0]["articles"] = [{"id": "a", "content": "신기술이 오늘 공개됐습니다.\n출시 일정은 미정입니다. 가격도 미정입니다."}]
+    result = response("fixture", bundle, background=True)
+    artifact = result.decision.artifacts[0]
+    artifact.content = artifact.content.replace("\\n", "\n")
+    with pytest.raises(ValueError):
+        json.loads(artifact.content)
+    assert validate_draft(result, bundle).items[0].evidence[0].quote.startswith("신기술이 오늘 공개됐습니다.\n출시")
+    artifact.content = artifact.content.replace("출시", "발매").replace("\\ucd9c\\uc2dc", "발매")
+    with pytest.raises(ValueError, match="quote_not_in_original"):
+        validate_draft(result, bundle)
+
+
 def test_two_model_calls_limit_and_late_result_cannot_replace_fallback(trend):
     ingest(trend)
     morning(trend)

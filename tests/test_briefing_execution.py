@@ -162,7 +162,8 @@ async def test_direct_json_reaches_real_postgres_without_nested_strings(fake_cod
     assert await runner.run(prepared) == actual and len(calls()) == 1
     assert "decision_json" not in calls()[0]["schema"]["properties"]
     assert "field decision_json" not in calls()[0]["stdin"]
-    assert 'web_search="disabled"' in calls()[0]["args"]
+    args = calls()[0]["args"]
+    assert args[args.index("--web-search") + 1] == "disabled"
     with pytest.raises(ProviderFault, match="different input"):
         await runner.run(prepared.model_copy(update={"reasoning_effort": "xhigh"}))
 

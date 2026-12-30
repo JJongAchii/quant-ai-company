@@ -12,6 +12,7 @@ from quant_company.company import load_roles
 from quant_company.config import Settings
 from quant_company.contracts import AgentDecision, ProviderFault, ProviderResponse, Role, ToolRequest
 from quant_company.news.contracts import NewsSource
+from quant_company.news.editor import validate_review
 from quant_company.news.feeds import canonical_url, fetch_feed, parse_feed
 from quant_company.news.originals import ArticlePage, fetch_original
 from quant_company.news.runner import NewsCollector, NewsEditor
@@ -216,6 +217,22 @@ def test_fabricated_quote_and_single_media_origin_are_rejected(news):
     ]:
         with pytest.raises(ValueError):
             news.commit_review(reply(prepared["request"], **override))
+
+
+def test_a_line_break_left_unescaped_in_an_exact_quote_is_accepted(news):
+    article = ready_article(news)
+    request = news.prepare_review()["request"]
+    bundle = json.loads(request["prompt"].split("NEWS DATA JSON:\n", 1)[1])
+    bundle["articles"][0]["content"] = CONTENT.replace("today to", "today\nto")
+    result = reply(request, evidence=[{"article_id": article["id"], "quote": "The central bank decided today\nto keep the policy rate"}])
+    result.decision.artifacts[0].content = result.decision.artifacts[0].content.replace("\\n", "\n")
+    assert "today\nto keep" in validate_review(result, bundle).items[0].evidence[0].quote
+    with pytest.raises(ValueError, match="news_quote_not_in_original"):
+        validate_review(result, {**bundle, "articles": [{**bundle["articles"][0], "content": CONTENT}]})
+    result.decision.artifacts[0].content = result.decision.artifacts[0].content.replace("today\nto", "today\x0bto")
+    bundle["articles"][0]["content"] = CONTENT.replace("today to", "today\x0bto")
+    with pytest.raises(ValueError, match="control_character"):  # a line break or tab only, as in the briefing
+        validate_review(result, bundle)
 
 
 @pytest.mark.parametrize("change", ["owner", "channel", "disable", "preview"])

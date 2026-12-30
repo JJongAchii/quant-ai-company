@@ -82,7 +82,7 @@ class NewsScreeningStore(NewsStore):
                                             "published_at": r["published_at"]} for r in rows], "held": held})
             prompt = (SCREEN_INSTRUCTIONS + "\nSCHEMA:\n" + json.dumps(NewsScreening.model_json_schema(), ensure_ascii=False, separators=(",", ":"))
                       + "\nSCREEN DATA JSON:\n" + json.dumps(bundle, ensure_ascii=False, separators=(",", ":")))
-            request = ProviderRequest(request_id="news-screen-"+str(uuid4()), model="gpt-5.6-luna",
+            request = ProviderRequest(request_id="news-screen-"+str(uuid4()), model="gpt-6-luna",
                                       reasoning_effort="low", prompt=prompt)
             conn.execute("INSERT INTO daily_usage(day,reserved) VALUES(CURRENT_DATE,0) ON CONFLICT DO NOTHING")
             used = conn.execute("SELECT reserved FROM daily_usage WHERE day=CURRENT_DATE FOR UPDATE").fetchone()["reserved"]

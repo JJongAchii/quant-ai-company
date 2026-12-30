@@ -88,7 +88,7 @@ class NewsDiscoveryStore(NewsStore):
                      + "Also seek independent reporting for: " + "; ".join(r["title"][:120] for r in held))[:1000]
             args = {"query": query, "limit": 6}
             role = self.company.role("reporter")
-            request = ProviderRequest(request_id="news-search-"+str(uuid4()), model="gpt-5.6-luna" if optimized else role.model,
+            request = ProviderRequest(request_id="news-search-"+str(uuid4()), model="gpt-6-luna" if optimized else role.model,
                                       reasoning_effort="low" if optimized else role.reasoning_effort, web_search=True, prompt=search_prompt(args))
             conn.execute("INSERT INTO daily_usage(day,reserved) VALUES(CURRENT_DATE,0) ON CONFLICT DO NOTHING")
             used = conn.execute("SELECT reserved FROM daily_usage WHERE day=CURRENT_DATE FOR UPDATE").fetchone()["reserved"]

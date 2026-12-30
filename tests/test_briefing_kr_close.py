@@ -48,10 +48,11 @@ PINNED_CATALOG_BLOB = "9ee4f0ea7a78019a457516fc5de567316d8dccf4"
 # test_switch_off_is_byte_identical_to_the_v7_base. An unrelated contract change must recompute them there.
 # 2026-11-17: the writer's calendar window/stated-timezone rule and non-empty fact_placements, and
 # VALIDATION_VERSION 71 (validator false positives); schedule, summaries, review prompt and render are unchanged.
+# 2026-12-30: policy only, because the default Analyst model is now gpt-6.3-astra; with gpt-6-astra it is still 5af9e657….
 BASE = {
     "early_write_prompt": "151f7de0effdd4c2680ff9cf7d156738e6e88891ec38263cacfd8e9ca366b20e",
     "editions": "e0137f6acff073ddf7b2497c11ed93a000d2ab4311b8446837efa5bda98a9860",
-    "policy": "5af9e657c70fb8c3ca995a4de48e441dec0ce878e9b38ae9df654f1a91dce475",
+    "policy": "160a7e7d470079ed8c0c233734d03c47dc21331d403cc1fff45ec442beafb25a",
     "render": "f5aa26e983100360bfc0e69044a627331d2eb6d93c538ad03920c594b70f4fbc",
     "review_prompt": "23e5f15ea565fa7f31f59e189533f35a5cdd9d86e5283e4a5eda2f2402684dbd",
     "summaries": "9e896b9237bb74c950e4a5e9cce1a80baf1ef53672732b2492be6c4b2ffe5b9a",

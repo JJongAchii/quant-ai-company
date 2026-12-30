@@ -158,7 +158,7 @@ sudo docker compose --env-file deploy/.env -f deploy/compose.yaml build api code
 ```
 
 Python 의존성은 committed `uv.lock`과 `uv sync --frozen`으로 설치하고, Codex CLI는
-`@openai/codex@0.154.0` 및 빌드 시 버전 검사로 고정한다. Python/Node/Caddy의 기본 image
+`src/quant_company/providers/codex_release.json`의 버전·integrity와 빌드 시 검사로 고정한다. Python/Node/Caddy의 기본 image
 이미지는 실제 Linux 빌드에서 확인한 digest로 고정했다. PostgreSQL도 영속 `runtime.env`의
 `POSTGRES_IMAGE`에 digest를 기록했다. 애플리케이션 이미지는 exact commit 태그와 실제 image ID를
 함께 기록한다. 선택 HTTPS Caddy 이미지는 이번 배포에서 사용하거나 검증하지 않았다.

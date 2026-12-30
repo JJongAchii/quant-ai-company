@@ -31,9 +31,9 @@ async def test_catalog_is_authenticated_profile_scoped_and_never_starts_a_turn(f
     client = RuntimeClient("http://runtime", "secret-runtime-token", transport=httpx.ASGITransport(app=app))
     configure(catalog_pages=[
         [{"model": "candidate-a", "supportedReasoningEfforts": [{"reasoningEffort": "high"}]}],
-        [{"model": "candidate-b", "supportedReasoningEfforts": [{"reasoningEffort": "max"}]}]])
+        [{"model": "candidate-b", "supportedReasoningEfforts": [{"reasoningEffort": "max"}, {"reasoningEffort": "persistent"}]}]])
     assert await client.models("backup") == [{"model": "candidate-a", "reasoning_efforts": ["high"]},
-                                              {"model": "candidate-b", "reasoning_efforts": ["max"]}]
+                                              {"model": "candidate-b", "reasoning_efforts": ["max", "persistent"]}]
     log = [json.loads(line) for line in (tmp_path / "catalog-calls.jsonl").read_text().splitlines()]
     assert [item["rpc"]["method"] for item in log] == ["initialize", "initialized", "model/list", "model/list"]
     assert all(item["environment"]["CODEX_HOME"] == str(backup) for item in log)

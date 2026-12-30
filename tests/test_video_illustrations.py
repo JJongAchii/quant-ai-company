@@ -98,7 +98,7 @@ async def test_pictures_are_kept_checked_and_unmade_slots_fall_back(tmp_path):
     made, waiting = await make_next(job, plan, images, settings, tmp_path / str(job['id']) / 'illustrations')
     entry = made['gen-1']
     assert not waiting and entry['request_id'] == request_id(job, plan.illustrations[0]) and entry['width'] == 64
-    assert images.calls[0][1:3] == ('gpt-6-astra', 'low') and 'No text, letters' in images.calls[0][3]
+    assert images.calls[0][1:3] == ('gpt-6.3-astra', 'low') and 'No text, letters' in images.calls[0][3]
     picture = tmp_path / str(job['id']) / 'illustrations' / entry['file']
     assert hashlib.sha256(picture.read_bytes()).hexdigest() == entry['sha256']
     job['qa']['illustrations'] = made

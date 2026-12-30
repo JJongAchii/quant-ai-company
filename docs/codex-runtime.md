@@ -1,6 +1,7 @@
 # Private Codex subscription runtime
 
-This service exposes official Codex CLI **0.154.0** to the company core. It uses
+This service exposes the official Codex CLI pinned in
+[codex_release.json](../src/quant_company/providers/codex_release.json) (**0.180.0**) to the company core. It uses
 the operator's saved ChatGPT login, with no API-key fallback. The gateway does not
 read or copy the credential file. Codex itself manages authentication and refresh.
 
@@ -63,10 +64,15 @@ sandbox. Shell, hooks, apps, plugins, MCP configuration, browser/computer,
 subagents, host skills and memory generation are disabled. Ordinary employee and maintenance proposal
 turns also disable native web search. A service-authorized `ProviderRequest.web_search=true` enables
 live search and its code-mode bridge for a separate durable, budgeted discovery call.
-CLI 0.154.0 needs all three bridge flags (`code_mode`, `code_mode_host`, `code_mode_only`)
-for the configured Responses Lite models; `web_search="live"` alone exposes no usable search.
-The event parser accepts only completed native search items in that scope, including the pinned
-CLI's duplicate item/call ID transport quirk. Other executable event types remain rejected. No
+The configured models need all three bridge flags (`code_mode`, `code_mode_host`, `code_mode_only`);
+`--web-search live` alone exposes no usable search.
+
+Since 0.180.0 the CLI takes search, effort, agents and memories as flags and warns about their old `-c`
+keys. The configuration probe treats any warning as a rejected configuration, so an old key stops every
+call. The CLI also reports its own built-in calls as `tool_call` items, and every web search runs inside
+one (`exec`). The event parser accepts only calls that cannot act outside the turn (`contained_call`),
+plus completed native search items when search is authorized. Other executable event types remain rejected.
+`tests/test_codex_config_probe.py` runs both rules against the real CLI and a local model service. No
 dangerous sandbox or hook-trust bypass is used. Container isolation remains
 necessary: CLI configuration is not a substitute for withholding host secrets.
 

@@ -8,6 +8,7 @@ from dataclasses import dataclass
 
 from ..contracts import ProviderFault, ProviderRequest
 from ..providers.codex_runner import strict_json
+from .editor import MODEL
 from .runner import BoardStorage
 
 # Whole publications (contracts.RESEARCH_PROMPT_MAX_CHARS); the runtime takes up to 16 MiB per request.
@@ -16,7 +17,6 @@ MAX_BYTES = 8 * 1024 * 1024
 READ_LIMIT_BYTES = 32 * 1024 * 1024
 # How long a tick waits on the runtime. A longer run keeps going there, and a later tick collects it by the same ID.
 WAIT_SECONDS = 120
-MODEL = "gpt-6.1-sol"
 RETRYABLE = {"busy", "pending", "quota", "unavailable", "auth"}
 FIELDS = frozenset({"version", "id", "document", "analysis_key", "stage", "instructions", "input", "schema"})
 # Insight Invest numbers a stage it asks again (attempt) and a changed stage contract (revision). Both enter the job ID.

@@ -32,10 +32,11 @@ from .codex_runner import (
 
 API_URL = "https://api.openai.com/v1/responses"
 MAX_OUTPUT_TOKENS = 64000
-# Standard, global processing; USD / 1M tokens. Official pricing checked 2026-11-05.
+# Standard, global processing; USD / 1M tokens. Official pricing checked 2026-12-30.
 # https://developers.openai.com/api/docs/pricing (including the prompt-caching guide)
 # Only these models can use the API; every other selection keeps its subscription path.
-PRICES = {"gpt-6-astra": (10, 1, 50), "gpt-6.1-sol": (2, .1, 10)}
+PRICES = {"gpt-6.3-astra": (8, .4, 40), "gpt-6-astra": (10, 1, 50),
+          "gpt-6.2-sol": (2, .1, 10), "gpt-6.1-sol": (2, .1, 10)}
 DENIALS = {400, 401, 403, 404, 429}
 EXHAUSTED = {"credit_balance_exhausted", "organization_spend_limit_exceeded",
              "project_spend_limit_exceeded", "organization_usage_limit_exceeded", "insufficient_quota"}

@@ -3,7 +3,7 @@
 ## 이번 구현에 들어간 것
 
 `financial_strategist`는 첫 네 직원 중 하나다. 초기 모델은 Codex 구독에서 사용할 수 있는
-`gpt-6-astra`로 설정했다. 역할 설정은 [roles.json](../src/quant_company/roles.json)에 있으며,
+`gpt-6-astra`였고 지금 기본값은 `gpt-6.3-astra`다. 역할 설정은 [roles.json](../src/quant_company/roles.json)에 있으며,
 서버의 `/var/lib/quant-company/config/roles.json`을 통해 버전별로 운영할 수 있다.
 
 | 요소 | 첫 구현 | 현재 한계 |
