@@ -130,6 +130,7 @@ sudo ln -s /var/lib/quant-company/config/runtime.env deploy/.env
 | `operator_token`, `model_runtime_token` | 최초 준비 시 난수 생성; API와 모델 token 분리 |
 | `slack-credentials.json` | 네 역할의 app ID/bot user ID/bot token/app token 입력; signing secret은 HTTP에서만 필요 |
 | `lake_read_credentials` | 데이터 읽기를 켤 때만 전용 IAM 사용자의 `[default]` INI 프로필 입력 |
+| `dart_api_key` | 시장 데스크의 공시용 OpenDART 인증키; [넣는 명령](runbooks/insight-market-desk.md#공시) |
 
 ### S3 데이터 읽기 연결
 
