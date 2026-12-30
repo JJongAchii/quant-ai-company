@@ -10,10 +10,12 @@
 | --- | --- | --- | --- | --- | --- |
 | 1 `claude-editorial` | `news_screening` | 뉴스 선별 | gpt-6.1-sol low | claude-sonnet-5-5 low | 643 |
 | 1 | `quant_scout` | Quant Scout | gpt-6.1-sol high | claude-sonnet-5-5 high | 320 |
-| 2 `claude-reporter` | `reporter` | 뉴스 편집, 트렌드 작성 | gpt-6-astra medium | claude-opus-5-5 medium | 801 + 23 |
-| 2 | `news_search` | 뉴스 검색(09-21부터 멈춤) | gpt-6.1-sol low | claude-opus-5-5 medium | 0 |
-| 보류 `claude-briefing` | `market_brief` | 아침·마감 브리핑 | gpt-6-astra xhigh | claude-opus-5-5 xhigh | 55 |
+| 2 `claude-reporter` | `reporter` | 뉴스 편집, 트렌드 작성 | gpt-6-astra medium | claude-opus-5-6 medium | 801 + 23 |
+| 2 | `news_search` | 뉴스 검색(09-21부터 멈춤) | gpt-6.1-sol low | claude-opus-5-6 medium | 0 |
+| 보류 `claude-briefing` | `market_brief` | 아침·마감 브리핑 | gpt-6-astra xhigh | claude-opus-5-6 xhigh | 55 |
 
+- 표의 Opus는 2026-12-30에 5.5에서 5.6으로 바뀌었다([ADR 0058](../adr/0058-one-claude-cli-and-opus-5-6.md)). 아래 시험 결과는 5.5로 잰 것이다.
+  5.6의 결과는 [전환 기록](../project/CLAUDE-OPUS-5-6-20261230.md)에 있다.
 - 2단계는 1단계 뒤 `상태`의 'Claude 구독' 사용률을 며칠 본 다음에 한다.
 - 브리핑은 Codex보다 늦게 커밋되지 않는다는 근거가 생길 때까지 보류한다. 영상은 커밋된 브리핑에서 시작하는데, 시험의 Opus xhigh
   작성은 939·1,846초였다(Codex 작성 9–12분). 적용하면 영상 시작이 늦어질 수 있다.
@@ -68,7 +70,7 @@
 
 - 새 요청의 영수증(`/var/lib/quant-company/claude/jobs/<request_id>.json`)에서 `provider=claude`,
   `usage.actual_model`, `usage.billing_mode=subscription`을 확인한다.
-  - `news-screen-`·`quant-feed-`는 `claude-sonnet-5-5`, 2단계 뒤 `news-`·`news-trends-`와 직원 turn은 `claude-opus-5-5`.
+  - `news-screen-`·`quant-feed-`는 `claude-sonnet-5-5`, 2단계 뒤 `news-`·`news-trends-`와 직원 turn은 `claude-opus-5-6`.
   - `news-brief-`는 보류 중이라 Codex 영수증(`codex/jobs`)에 계속 남아야 한다.
 - 다음 아침·마감 브리핑의 커밋 시각과 Slack 도착 시각을 이전(아침 07:04–07:13, 마감 16:46–16:57 커밋)과 비교한다.
 - 영상 제작 시간대(07:10–09:15, 16:50–19:00)에도 `news-` 영수증이 계속 생기는지 본다.
