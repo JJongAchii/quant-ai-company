@@ -8,8 +8,11 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from pydantic import Field
 
+from ..company import read_artifact
 from ..contracts import ProviderRequest, StrictModel
 
+# For this desk's articles and notes and for Insight Invest's research analysis; model assignments do not cover them.
+MODEL = "gpt-6.2-sol"
 MATERIAL_NEWS = ("금리 인상", "금리 인하", "수출 규제", "수출통제", "수출 통제", "거래 중단", "관세 부과", "긴급 성명")
 ALIASES = {"KOSPI": ("코스피", "KOSPI"), "KOSDAQ": ("코스닥", "KOSDAQ"),
            "전기·전자": ("반도체", "전기전자"), "운송장비·부품": ("자동차", "조선")}
@@ -153,7 +156,7 @@ def request_for(revision, packet):
         "정확한 연속 문구를 citations에 넣는다. 출력은 status=complete, 단일 artifact.content 안의 "
         "JSON으로만 전달한다. tools, delegations, messages, memories, follow_up은 쓰지 않는다.\n"
     )
-    return ProviderRequest(request_id="news-market-desk-" + revision, model="gpt-6.1-sol", reasoning_effort="medium",
+    return ProviderRequest(request_id="news-market-desk-" + revision, model=MODEL, reasoning_effort="medium",
                            prompt=scope + "\n" + instructions + json.dumps(Draft.model_json_schema(), ensure_ascii=False) +
                            "\n" + json.dumps({k: v for k, v in packet.items() if k != "followups"}, ensure_ascii=False))
 
@@ -165,7 +168,7 @@ def edited(response, row, at):
     if (decision.status != "complete" or len(decision.artifacts) != 1 or decision.tools or decision.messages
             or decision.memories or decision.delegations or decision.follow_up):
         raise ValueError("market desk requires one article only")
-    draft = Draft.model_validate_json(decision.artifacts[0].content)
+    draft = read_artifact(Draft, decision.artifacts[0].content)
     if not draft.supported:
         return row["article"]
     docs = {d["id"]: d for d in row["packet"]["docs"]}

@@ -16,8 +16,9 @@ from pydantic import Field
 
 from ..briefing import schedule
 from ..briefing.schedule import KST
+from ..company import read_artifact
 from ..contracts import ProviderRequest, StrictModel
-from .editor import public_source
+from .editor import MODEL, public_source
 
 # name: (anchor, minutes from the anchor). Relative to the session so a late opening moves every note.
 SLOTS = {"open": ("open", 40), "morning": ("open", 120), "afternoon": ("open", 270),
@@ -36,7 +37,6 @@ QUOTE_DELAY = timedelta(minutes=20)
 SINCE_LAST = {"KOSPI": 1.0, "KOSDAQ": 1.5}
 INDEX_NAMES = {"KOSPI": "코스피", "KOSDAQ": "코스닥"}
 LABELS = ("데이터", "보도", "해석")
-MODEL = "gpt-6.1-sol"
 
 # A measure taken: "매수 사이드카 발동", "서킷브레이커 1단계 발동", "서킷브레이커 동시 발동".
 _MEASURE = re.compile(r"(사이드카|서킷\s*브레이커)(?=[^,\n]{0,12}?발동)")
@@ -388,7 +388,7 @@ def edited(response, row, at):
             or decision.status != "complete" or len(decision.artifacts) != 1 or decision.tools
             or decision.delegations or decision.messages or decision.memories or decision.follow_up):
         raise ValueError("invalid market note response")
-    draft = NoteDraft.model_validate_json(decision.artifacts[0].content)
+    draft = read_artifact(NoteDraft, decision.artifacts[0].content)
     packet = row["packet"]
     facts_by_id = {fact["id"]: fact["text"] for fact in packet["facts"]}
     docs = {doc["id"]: doc for doc in packet["docs"]}

@@ -69,6 +69,16 @@ def test_production_refuses_director_downgrade(tmp_path, change):
         load_roles(Settings(roles_file=path))
 
 
+@pytest.mark.parametrize("model", ["gpt-6.3-astra", "gpt-6-astra"])
+def test_production_starts_with_the_current_or_previous_flagship(tmp_path, model):
+    # The host's roles file is not part of a release: a release that names a newer flagship meets the older file.
+    roles = [r.model_dump() for r in load_roles(Settings()).values()]
+    next(r for r in roles if r["id"] == "director").update(model=model)
+    path = tmp_path / "roles.json"
+    path.write_text(json.dumps(roles))
+    assert load_roles(Settings(roles_file=path))["director"].model == model
+
+
 def test_background_requests_are_visible_without_activating_quant_engineer():
     company = Company(Settings(company_staff_review_enabled=True))
     runtime = company.runtime_context()

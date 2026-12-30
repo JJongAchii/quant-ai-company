@@ -49,7 +49,7 @@ def screen_reply(request, *, keep=True, related=None):
 def select(store, **kwargs):
     screen = NewsScreeningStore(store.company)
     request = screen.prepare()["request"]
-    assert request["model"] == "gpt-5.6-luna" and request["reasoning_effort"] == "low"
+    assert request["model"] == "gpt-6-luna" and request["reasoning_effort"] == "low"
     result = screen.commit(screen_reply(request, **kwargs))
     return request, result
 
@@ -316,7 +316,7 @@ def test_optimized_search_model_interval_and_independent_news_lane(efficient):
     store.company.settings.news_search_enabled = store.company.settings.company_web_enabled = True
     search = NewsDiscoveryStore(store.company)
     ready = search.prepare()["request"]
-    assert ready["model"] == "gpt-5.6-luna" and ready["reasoning_effort"] == "low"
+    assert ready["model"] == "gpt-6-luna" and ready["reasoning_effort"] == "low"
     assert "at most 1 native searches" in ready["prompt"]
     search.commit(search_reply({"request": ready}))
     with store.db.transaction() as conn:

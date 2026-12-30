@@ -123,7 +123,7 @@ class Settings(BaseSettings):
     video_render_workers: int = Field(default=1, ge=1, le=16)
     # Story-specific pictures from the separate Codex image runtime (subscription; empty URL = library images only).
     video_image_runtime_url: str = ""
-    video_image_model: str = "gpt-6-astra"
+    video_image_model: str = "gpt-6.3-astra"
     video_image_effort: Literal["low", "medium", "high"] = "low"
     # Rendering runs on this host ('local') or on an ECS Fargate task that exists only while it renders ('remote').
     # Remote renders resume scene by scene from S3 and fall back to a local render after video_render_attempts.

@@ -67,7 +67,7 @@ def request(bundle, phase, proposal=None):
         validate_source_notes(BriefProposal.model_validate(proposal), bundle)
     text = plan_prompt(bundle) if phase == "plan" else prompt(bundle, phase, proposal)
     return ProviderRequest(request_id="news-brief-eval-"+fingerprint([FORMAT_VERSION, phase, text])[:32],
-                           model="gpt-6-astra", reasoning_effort="high", prompt=text)
+                           model="gpt-6.3-astra", reasoning_effort="high", prompt=text)
 
 
 def prepare_revision(bundle, written, reviewed):

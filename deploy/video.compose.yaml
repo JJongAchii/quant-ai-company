@@ -100,7 +100,7 @@ services:
       VIDEO_MODEL_RUNTIME_URL: http://claude-runtime:8080
       # Story pictures from the separate Codex image runtime (video-image.compose.yaml); unset = library only.
       VIDEO_IMAGE_RUNTIME_URL: ${VIDEO_IMAGE_RUNTIME_URL:-}
-      VIDEO_IMAGE_MODEL: ${VIDEO_IMAGE_MODEL:-gpt-6-astra}
+      VIDEO_IMAGE_MODEL: ${VIDEO_IMAGE_MODEL:-gpt-6.3-astra}
       VIDEO_IMAGE_EFFORT: ${VIDEO_IMAGE_EFFORT:-low}
       MODEL_RUNTIME_TOKEN_FILE: /run/secrets/model_runtime_token
       COMPANY_MAX_DAILY_TURNS: ${COMPANY_MAX_DAILY_TURNS:-0}

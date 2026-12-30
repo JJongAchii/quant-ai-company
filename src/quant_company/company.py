@@ -17,6 +17,9 @@ from .signals.contracts import SIGNAL_KIND
 from .tech_feed.contracts import TECH_FEED_AGENT
 from .tools import calculate
 
+# The host's roles file changes apart from a release, so one that still names the previous flagship must load.
+FLAGSHIPS = ("gpt-6.3-astra", DIRECTOR_MODEL)
+
 
 class PolicyError(ValueError):
     pass
@@ -34,6 +37,14 @@ def as_json(value):
     return json.loads(json.dumps(value, default=str, ensure_ascii=False))
 
 
+def read_artifact(schema, content):
+    """The JSON a model wrote in an artifact, as SCHEMA. Copying an exact quote it can leave the passage's line break
+    unescaped (GPT-6.2 Sol often does). The text is the same, so read it; structure, types and quotes are still checked."""
+    if any(ord(char) < 32 and char not in "\n\r\t" for char in content):
+        raise ValueError("artifact_control_character")
+    return schema.model_validate(json.loads(content, strict=False))
+
+
 def fingerprint(value) -> str:
     return hashlib.sha256(json.dumps(as_json(value), sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
@@ -46,7 +57,7 @@ def load_roles(settings: Settings) -> dict[str, Role]:
         raise ValueError("Duplicate role IDs")
     director = by_id.get("director")
     if not settings.fixture_mode and (
-        director is None or director.model != DIRECTOR_MODEL or director.reasoning_effort != "max"
+        director is None or director.model not in FLAGSHIPS or director.reasoning_effort != "max"
     ):
         raise ValueError("Production director requires the approved flagship model and max reasoning effort")
     allowed_tools = {"calculate", "knowledge_search", "read_source", "company_history",

@@ -80,6 +80,10 @@ def test_later_news_and_unrelated_company_cannot_explain_a_move():
     with pytest.raises(ValueError, match="unverified"):
         editor.edited(response(req, quote="원문에 없는 사실로 작성된 잘못된 인용입니다."), row, AT)
     assert editor.edited(response(req), row, AT)["sources"][0]["url"] == filing()["url"]
+    packet["docs"][0]["content"] = QUOTE + "\n" + QUOTE
+    copied = response(req, quote=QUOTE[-8:] + "\n" + QUOTE[:8])  # the original's line break, left unescaped by the model
+    copied.decision.artifacts[0].content = copied.decision.artifacts[0].content.replace("\\n", "\n")
+    assert editor.edited(copied, row, AT)["sources"][0]["url"] == filing()["url"]
 
 
 async def test_writer_is_excluded_before_the_paid_api_checks_any_credentials(tmp_path):

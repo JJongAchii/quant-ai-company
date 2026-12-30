@@ -8,8 +8,9 @@ from decimal import Decimal
 from pydantic import Field
 
 from ..briefing.schedule import KST
+from ..company import read_artifact
 from ..contracts import ProviderRequest, StrictModel
-from .editor import INDEX_ACTION, INDEX_SUBJECT, Citation, public_source
+from .editor import INDEX_ACTION, INDEX_SUBJECT, MODEL, Citation, public_source
 
 _CLOSE_MOVE = re.compile(
     r"(코스피|코스닥)(?:\s*지수)?[는은가]?\s*전(?:장|날|일|\s*거래일)(?:보다|\s*대비)\s*"
@@ -160,7 +161,7 @@ def request_for(revision, packet):
             brief += (" 검산된 전일 대비 되돌림이 있다. 이 비교가 해당 장세를 설명하면 reading에서 현재·직전 마감 "
                       "두 원문을 인용하라. 비율과 두 포인트 변화는 화면에 따로 표시하므로 본문에는 이 숫자를 "
                       "모두 되풀이하지 말고 경제적 의미를 써라. " + json.dumps(comparison, ensure_ascii=False))
-    return ProviderRequest(request_id="news-market-desk-" + revision, model="gpt-6.1-sol", reasoning_effort="medium",
+    return ProviderRequest(request_id="news-market-desk-" + revision, model=MODEL, reasoning_effort="medium",
                            prompt=brief + "\n" + json.dumps(LeadDraft.model_json_schema(), ensure_ascii=False)
                            + "\n" + json.dumps(packet, ensure_ascii=False))
 
@@ -188,7 +189,7 @@ def edited(response, row, at):
             or decision.status != "complete" or len(decision.artifacts) != 1 or decision.tools
             or decision.delegations or decision.messages or decision.memories or decision.follow_up):
         raise ValueError("invalid session writer response")
-    draft = LeadDraft.model_validate_json(decision.artifacts[0].content)
+    draft = read_artifact(LeadDraft, decision.artifacts[0].content)
     if not draft.supported:
         return {}
     if not (draft.headline.strip() and draft.reading and draft.qualification and draft.watch.strip()):

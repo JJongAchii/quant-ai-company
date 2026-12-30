@@ -297,7 +297,8 @@ def test_factory_defaults_off_and_reads_only_key_file_paths(monkeypatch, tmp_pat
 def test_pricing_counts_cached_and_reasoning_tokens_once():
     usage = {"input_tokens": 1000, "cached_input_tokens": 200, "output_tokens": 100,
              "reasoning_output_tokens": 30}
-    assert cost_ceiling("gpt-6.1-sol", usage) == pytest.approx(.00302)
+    assert cost_ceiling("gpt-6.1-sol", usage) == cost_ceiling("gpt-6.2-sol", usage) == pytest.approx(.00302)
+    assert cost_ceiling("gpt-6.3-astra", usage) == pytest.approx(.01208)
     usage["input_tokens"] = 300000
     assert cost_ceiling("gpt-6.1-sol", usage) == pytest.approx(1.50054)
 

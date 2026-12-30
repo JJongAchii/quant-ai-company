@@ -51,7 +51,7 @@ def targets(company):
 
 def baseline(company, target):
     if target == "news_screening" or target == "news_search" and company.settings.news_optimization_enabled:
-        return {"model": "gpt-5.6-luna", "reasoning_effort": "low"}
+        return {"model": "gpt-6-luna", "reasoning_effort": "low"}
     name = "reporter" if target == "news_search" else "engineer" if target == "maintainer" else target
     role = company.roles[name]
     return {"model": role.model, "reasoning_effort": role.reasoning_effort}

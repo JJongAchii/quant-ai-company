@@ -2,7 +2,7 @@ import json
 from html import escape
 from urllib.parse import urlencode
 
-from ..company import as_json
+from ..company import as_json, read_artifact
 from ..news.feeds import timestamp
 from .contracts import TOPIC_TARGET, TrendBriefDraft
 from .schedule import KST
@@ -53,7 +53,7 @@ def validate_draft(response, bundle):
     if (d.status != "complete" or len(d.artifacts) != 1 or d.tools or d.messages or d.delegations
             or d.memories or d.follow_up or d.artifacts[0].source_ids):
         raise ValueError("trend_requires_artifact_only")
-    draft = TrendBriefDraft.model_validate_json(d.artifacts[0].content)
+    draft = read_artifact(TrendBriefDraft, d.artifacts[0].content)
     candidates = {c["id"]: c for c in bundle["candidates"]}
     seen = []
     for item in draft.items:

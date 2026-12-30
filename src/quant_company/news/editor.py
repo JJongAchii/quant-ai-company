@@ -2,7 +2,7 @@ import json
 from html import escape
 from zoneinfo import ZoneInfo
 
-from ..company import as_json
+from ..company import as_json, read_artifact
 from .contracts import NewsReview
 
 EDITOR_INSTRUCTIONS = """You are Reporter, a Korean-language economics and world-news editor.
@@ -23,7 +23,8 @@ Group reports of the same event. For an existing offered event_id, publish only 
 explain the change. Reworded headlines and republished old events are not new developments.
 Verify dates, numbers and scope against actual retrieved content, not feed headlines alone.
 Content may be an excerpt (excerpt_truncated=true); hold if the supplied passage lacks necessary context.
-Every published item needs short exact evidence quotes from supplied article content.
+Every published item needs short exact evidence quotes from supplied article content. Put every article an item
+quotes in that item's article_ids, a corroborating one too.
 official_action is ONLY for a source confirming its own actual policy, statistics or institutional action.
 A government's claims about its adversary are NOT established by an official source alone.
 independent_reports needs at least two independent originating reports supporting the central claim.
@@ -69,7 +70,7 @@ def validate_review(response, bundle):
     if (decision.status != "complete" or len(decision.artifacts) != 1 or decision.tools or decision.delegations
             or decision.messages or decision.memories or decision.follow_up or decision.artifacts[0].source_ids):
         raise ValueError("news_requires_review_artifact_only")
-    review = NewsReview.model_validate_json(decision.artifacts[0].content)
+    review = read_artifact(NewsReview, decision.artifacts[0].content)
     articles = {item["id"]: item for item in bundle["articles"]}
     primary = set(bundle["primary_ids"])
     covered = []

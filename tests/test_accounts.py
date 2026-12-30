@@ -120,11 +120,11 @@ def test_control_help_lists_models_and_accounts_without_model_work(accounts, cre
         row = conn.execute("SELECT channel,thread_ts,text FROM outbox").fetchone()
         assert row["channel"] == "CACC" and row["thread_ts"] == (thread or payload["event"]["ts"])
         assert "명령을 인식하지 못했습니다" not in row["text"]
-        for command in ("모델 목록", "모델 배정 상태", "모델 배정 이력", "모델 지정 개발 gpt-6.1-sol high",
-                        "모델 지정 총괄 gpt-6.1-sol max", "모델 자동 개발", "모델 배정 복원 2",
+        for command in ("모델 목록", "모델 배정 상태", "모델 배정 이력", "모델 지정 개발 gpt-6.2-sol high",
+                        "모델 지정 총괄 gpt-6.2-sol max", "모델 자동 개발", "모델 배정 복원 2",
                         "모델 계정 상태", "모델 계정 예비로 전환", "모델 계정 기본으로 전환"):
             assert f"`{command}`" in row["text"]
-        assert "이번 작업 모델 gpt-6.1-sol high\n" in row["text"]
+        assert "이번 작업 모델 gpt-6.2-sol high\n" in row["text"]
         assert "최신 모델을 자동으로 선정하지 않습니다" in row["text"]
         assert conn.execute("SELECT count(*) AS n FROM outbox").fetchone()["n"] == 1
         for table in ("turns", "model_account_commands", "model_assignment_commands"):
