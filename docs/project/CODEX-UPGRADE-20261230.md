@@ -10,11 +10,12 @@ Astra는 버전을 정하지 않아 계정 목록에서 가장 새 모델인 6.3
 | 일 | 지금 | 이후 | 언제 |
 |---|---|---|---|
 | 장중 노트, 시황 기사, Insight 리서치·서재 분석 | gpt-6.1-sol medium | gpt-6.2-sol medium | 배포 즉시(코드) |
-| 영상 그림 | gpt-6-astra low | gpt-6.3-astra low | 배포 즉시(코드) |
 | 뉴스 편집, 트렌드 (`reporter`) | gpt-6.1-sol medium | gpt-6.2-sol medium | 배포 뒤 모델 지정 |
 | 뉴스 선별, 뉴스 검색 (`news_screening`, `news_search`) | gpt-6.1-sol low | gpt-6.2-sol low | 배포 뒤 모델 지정 |
 | 브리핑 (`market_brief`) | gpt-6-astra xhigh | gpt-6.3-astra xhigh | 배포 뒤 모델 지정 |
 | 직원 기본값 (`roles.json`) | Astra 6, Sol 5.6, Terra 5.6, Luna 5.6 | Astra 6.3, Sol 6.2, Terra 6.1, Luna 6 | 지금은 모두 배정이 덮는다 |
+
+영상 그림의 기본 모델도 gpt-6.3-astra로 바꿨다. 2026-12-07부터 실사진만 써서 지금은 그림을 만들지 않으므로, 다시 켤 때 쓰인다.
 
 6.2 Sol은 0.166.0, 6.3 Astra는 0.177.0 이상의 Codex가 필요하다. 그래서 실행기를 0.160.1에서 0.180.0으로 함께 올린다.
 공식 크레딧 단가는 6.2 Sol이 6.1 Sol과 같고, 6.3 Astra는 6 Astra보다 입력·출력 모두 20% 싸다.
@@ -90,7 +91,7 @@ Astra는 버전을 정하지 않아 계정 목록에서 가장 새 모델인 6.3
 - 전체 시험(실제 PostgreSQL 14): 3,772건 통과, 160건 건너뜀, 실패 없음. `ruff check .` 통과.
 - 실제 0.180.0(macOS)과 로컬 모의 모델: 15건 통과. 같은 검사에 이전 실행기 코드를 쓰면 9건 실패.
 - 같은 인증 폴더로 0.160.1 → 0.180.0 → 0.160.1 → 0.180.0을 오가며 호출: 모두 정상.
-- Linux 실행 파일은 CI `codex-protocol`이 운영과 같은 컨테이너 제한에서 검사한다.
+- Linux 실행 파일: CI `codex-protocol`이 운영 실행기와 같은 이미지와 제한에서 같은 15건을 통과.
 
 ## 렌더 이미지
 
