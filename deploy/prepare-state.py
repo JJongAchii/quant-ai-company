@@ -57,6 +57,8 @@ def main() -> None:
     create_file(state / "secrets/lake_read_credentials", "", 0o444)
     # The Claude API lane stays off until the owner writes a key here; an empty file reads as no key.
     create_file(state / "secrets/claude_api_key", "", 0o444)
+    # The market desk reads no filings, and Insight Invest says so, until the owner writes the OpenDART key here.
+    create_file(state / "secrets/dart_api_key", "", 0o444)
     deploy = Path(__file__).parent
     create_file(state / "secrets/slack-credentials.json",
                 (deploy / "slack-credentials.example.json").read_text(), 0o444)

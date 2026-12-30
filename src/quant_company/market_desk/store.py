@@ -192,15 +192,16 @@ class DeskStore:
             VALUES(%s,%s,%s,%s,%s,%s,'{}',%s,'queued',%s)""",
                      (revision, key, [key], day, at, Jsonb(packet), Jsonb(req.model_dump(mode="json")), at))
 
-    def publish(self, at, market, filings, filings_at, is_session, write):
+    def publish(self, at, market, filings, filings_at, filings_tried_at, is_session, write):
         with self.db.transaction() as conn:
             # Serialize the daily allowance, revisions and the single S3 board even during a rolling restart.
             conn.execute("SELECT pg_advisory_xact_lock(74308022)")
-            times = conn.execute("""INSERT INTO market_desk_publication AS s(checked_at,market_at,filings_at)
-                VALUES(%s,%s,%s) ON CONFLICT(singleton) DO UPDATE SET checked_at=EXCLUDED.checked_at,
-                market_at=GREATEST(s.market_at,EXCLUDED.market_at), filings_at=GREATEST(s.filings_at,EXCLUDED.filings_at)
-                WHERE s.checked_at<=EXCLUDED.checked_at RETURNING market_at,filings_at""",
-                                 (at, (market or {}).get("observed_at"), filings_at)).fetchone()
+            times = conn.execute("""INSERT INTO market_desk_publication AS s(checked_at,market_at,filings_at,filings_tried_at)
+                VALUES(%s,%s,%s,%s) ON CONFLICT(singleton) DO UPDATE SET checked_at=EXCLUDED.checked_at,
+                market_at=GREATEST(s.market_at,EXCLUDED.market_at), filings_at=GREATEST(s.filings_at,EXCLUDED.filings_at),
+                filings_tried_at=GREATEST(s.filings_tried_at,EXCLUDED.filings_tried_at)
+                WHERE s.checked_at<=EXCLUDED.checked_at RETURNING market_at,filings_at,filings_tried_at""",
+                                 (at, (market or {}).get("observed_at"), filings_at, filings_tried_at)).fetchone()
             if times is None:
                 return
             docs, reports = self.news(conn, at)
