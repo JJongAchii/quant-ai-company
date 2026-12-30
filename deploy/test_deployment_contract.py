@@ -238,6 +238,14 @@ def test_production_market_certificate_volume_belongs_only_to_news_worker():
     assert services[name]["environment"]["INSIGHT_MARKET_BUCKET"] == "insight-invest-datalake"
 
 
+def test_production_dart_key_reaches_only_the_news_worker():
+    config = compose_config(overlays=("market-desk.compose.yaml",))
+    for name, service in config["services"].items():
+        assert ("dart_api_key" in {s["source"] for s in service.get("secrets", [])}) == (name == "news-worker")
+    assert config["services"]["news-worker"]["environment"]["DART_API_KEY_FILE"] == "/run/secrets/dart_api_key"
+    assert config["secrets"]["dart_api_key"]["file"] == "/var/lib/quant-company/secrets/dart_api_key"
+
+
 def test_production_reads_reporter_news_on_insight_invest_and_slack_can_be_restored(tmp_path):
     def delivery(**config):
         return compose_config(**config)["services"]["news-worker"]["environment"]["NEWS_SLACK_DELIVERY_ENABLED"]

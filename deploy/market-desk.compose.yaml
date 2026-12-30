@@ -7,8 +7,16 @@ services:
       # Intraday market notes and market-action alerts on the Insight board. Set false in runtime.env to stop them.
       INSIGHT_NOTES_ENABLED: ${INSIGHT_NOTES_ENABLED-true}
       INSIGHT_MARKET_CREDENTIAL_ENDPOINT: ${INSIGHT_MARKET_CREDENTIAL_ENDPOINT-c32xlcmhh64i5o.credentials.iot.ap-northeast-2.amazonaws.com}
+      # The owner's OpenDART key. The file must exist before the release that first mounts it (docs/adr/0057).
+      DART_API_KEY_FILE: /run/secrets/dart_api_key
+    secrets:
+      - dart_api_key
     volumes:
       - market-desk-identity:/var/lib/market-desk
+
+secrets:
+  dart_api_key:
+    file: ${STATE_DIR:-/var/lib/quant-company}/secrets/dart_api_key
 
 volumes:
   market-desk-identity: {}
