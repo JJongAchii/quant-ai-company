@@ -563,6 +563,26 @@ async def test_claude_quota_before_execution_defers_without_spending_allowance(b
         assert row['error'] == 'model_quota' and row['lease_until'] is not None
 
 
+async def test_a_login_renewal_asks_the_same_turn_again_a_minute_later(brief, video):  # noqa: F811
+    from datetime import UTC, datetime, timedelta
+
+    store, _ = video
+    job = new_job(brief, video)
+    provider, asked = SimulatedProvider(), []
+    async def renewing(request):
+        asked.append(request)
+        raise ProviderFault('unavailable', 'The Claude login is being renewed; nothing ran.', 60)
+    provider.run = renewing
+    assert (await VideoRunner(store.company, provider=provider).tick())['state'] == 'queued'
+    with store.db.transaction() as conn:
+        row = conn.execute('SELECT error,lease_until FROM video_jobs WHERE id=%s', (job['id'],)).fetchone()
+        assert row['error'] == 'model_unavailable' and row['lease_until'] <= datetime.now(UTC) + timedelta(seconds=60)
+        conn.execute('UPDATE video_jobs SET lease_until=NULL WHERE id=%s', (job['id'],))
+    provider = SimulatedProvider()
+    assert (await VideoRunner(store.company, provider=provider).tick())['state'] == 'reviewing'
+    assert provider.calls == asked  # the same request, not the next attempt
+
+
 async def test_a_lapsed_claude_login_waits_and_the_episode_continues_once_renewed(brief, video):  # noqa: F811
     """2026-10-19 AM: the runtime's subscription login lapsed at 00:01 and the 07:05 episode stopped as blocked."""
     from datetime import UTC, datetime, timedelta

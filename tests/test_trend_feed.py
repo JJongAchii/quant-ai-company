@@ -510,7 +510,12 @@ def test_unknown_model_outcome_is_never_automatically_replaced(trend):
     assert first["id"] == trend.status()["model_calls"][0]["id"]
 
 
-async def test_model_quota_wait_reuses_frozen_request(trend):
+@pytest.mark.parametrize("model,code,asked", [
+    ("gpt-6-astra", "quota", 2), ("claude-opus-5-6", "quota", 2), ("claude-opus-5-6", "auth", 2),
+    ("gpt-6-astra", "auth", 1),  # Codex repeats a stored refusal, so asking again could never help
+])
+async def test_a_wait_for_the_allowance_or_the_login_reuses_the_frozen_request(trend, model, code, asked):
+    trend.company.roles["reporter"] = trend.company.roles["reporter"].model_copy(update={"model": model})
     ingest(trend)
     morning(trend)
     claim = trend.claim_enrichment()
@@ -520,13 +525,13 @@ async def test_model_quota_wait_reuses_frozen_request(trend):
     class Provider:
         async def run(self, request):
             seen.append(request)
-            raise ProviderFault("quota", "Synthetic quota", 60)
+            raise ProviderFault(code, "Synthetic wait", 60)
 
     editor = TrendFeedEditor(trend.company, Provider())
     await editor.tick()
     trend.clock[0] += timedelta(minutes=1)
     await editor.tick()
-    assert seen[0] == seen[1] and len(trend.status()["model_calls"]) == 1
+    assert seen == [seen[0]] * asked and seen[0].model == model and len(trend.status()["model_calls"]) == 1
 
 
 def test_reporter_assignment_is_frozen_during_quota_wait(trend):

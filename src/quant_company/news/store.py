@@ -315,6 +315,8 @@ class NewsStore:
                 # Preserve uncertain/invalid calls and their article ownership; do not spend on a fresh ID.
                 conn.execute("UPDATE news_reviews SET state='blocked',error=%s,completed_at=now() WHERE id=%s AND state='running'",
                              (code, identity))
+                if code == "auth":
+                    return  # a lapsed login is refused before anything runs: the next review takes these articles
                 conn.execute("""UPDATE news_articles SET state='review_blocked',error=%s WHERE id IN
                     (SELECT jsonb_array_elements_text(bundle->'primary_ids') FROM news_reviews WHERE id=%s)
                     AND state IN ('ready','selected')""", (code, identity))

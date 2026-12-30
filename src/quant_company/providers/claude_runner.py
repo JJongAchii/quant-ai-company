@@ -119,6 +119,12 @@ LOCKS = {None: ".runtime.lock", "brief": ".runtime-brief.lock", "news": ".runtim
 # An API-only turn the lane refused (off, out of credit, paused or overloaded) is asked again after this long.
 API_ONLY_WAIT = 300
 UNCERTAIN_PAUSE_SECONDS = 1800
+# The login's access token lives eight hours and the first turn after that renews it. In December 2026 three in ten of
+# those turns came back with a server error instead, for up to four minutes in a row (docs/claude-runtime.md). Such a turn
+# is asked again by its own ID after this long; when it has ended this way so many times, the login counts as lapsed.
+RENEWAL_RETRY_SECONDS, RENEWAL_TRIES = 60, 5
+LOGIN_RENEWAL = "The Claude login is being renewed; nothing ran."
+LOGIN_LAPSED = "Renew the official Claude subscription login."
 # API outcomes that may have executed: the same request ID never goes to the API again (spec 9-3).
 API_SPENT = frozenset({"consumed", "uncertain", "timeout"})
 CLI_OUTCOMES = frozenset({"auth", "quota", "uncertain", "invalid_output", "timeout"})
@@ -283,6 +289,15 @@ def subscription_window(stdout):
             "windows": windows}
 
 
+def token_end(config):
+    """When the login's access token ends (ms), as the CLI last saved it; None when that cannot be read."""
+    try:
+        end = strict_json((config.auth_dir / ".credentials.json").read_bytes())["claudeAiOauth"]["expiresAt"]
+    except (OSError, ValueError, TypeError, KeyError):
+        return None
+    return end if type(end) is int else None
+
+
 def code(value, pattern=r"[a-z_]{1,40}"):
     """A CLI identifier for a private receipt; anything else could carry model text."""
     return value if isinstance(value, str) and re.fullmatch(pattern, value) else "other"
@@ -317,16 +332,20 @@ def parse_result(request, output):
         results = [e for e in events if e.get("type") == "result"]
         messages = [e for e in events if e.get("type") == "assistant"]
         errors = [e.get("error") for e in messages if e.get("error")]
+        unanswered = False
         if errors and not any(e.get("message", {}).get("usage", {}).get("output_tokens", 0) for e in messages):
+            unanswered = all(error in {"server_error", "authentication_failed"} for error in errors)
             if all(error == "rate_limit" for error in errors):
                 raise ProviderFault("quota", "Claude subscription allowance is unavailable.", 900)
             if all(error == "authentication_failed" for error in errors):
-                raise ProviderFault("auth", "Renew the official Claude subscription login.")
+                raise ProviderFault("auth", LOGIN_LAPSED)
         if output.returncode != 0 or len(results) != 1 or len(starts) != 1:
             kinds = ",".join(code(e.get("subtype")) for e in results) or "none"
             causes = ",".join(sorted({code(error) for error in errors}))
-            raise ProviderFault("uncertain", f"Claude did not confirm a complete review (exit {output.returncode}, "
-                                f"result {kinds}" + (f", errors {causes}" if causes else "") + "); reconcile its original ID.")
+            fault = ProviderFault("uncertain", f"Claude did not confirm a complete review (exit {output.returncode}, "
+                                  f"result {kinds}" + (f", errors {causes}" if causes else "") + "); reconcile its original ID.")
+            fault.unanswered = unanswered
+            raise fault
         start, result = starts[0], results[0]
         if (start.get("model") != request.model or start.get("mcp_servers")
                 or set(start.get("tools", [])) - ({"StructuredOutput", "WebSearch"}
@@ -445,6 +464,8 @@ class ClaudeRunner:
                 return result
             if receipt["state"] == "deferred":
                 delay = max(0, math.ceil(receipt["retry_at"] - time.time()))
+                if delay and receipt.get("fault") == "unavailable":
+                    raise ProviderFault("unavailable", LOGIN_RENEWAL, delay)  # nor may the API take it as a spent allowance
                 if delay:
                     raise ProviderFault("quota", "Claude subscription allowance is unavailable.", delay)
                 return None
@@ -791,6 +812,7 @@ class ClaudeRunner:
                     if request.session:
                         receipt["company_session"] = request.session.id
                 atomic_json(path, receipt)
+                ended = token_end(self.config)
                 self.active[request.request_id] = (asyncio.current_task(), "cli")
                 try:
                     output = await self.process.run(command(self.config, request), cwd=cwd, env=env,
@@ -819,14 +841,26 @@ class ClaudeRunner:
                                        "attempts": attempts + [attempt("subscription", "complete", self.clock())]})
                     return result
                 except ProviderFault as fault:
-                    outcome = fault.code if fault.code in CLI_OUTCOMES else "uncertain"
-                    atomic_json(path, {**receipt, "state": "deferred" if fault.code == "quota" else "failed",
+                    outcome, detail = fault.code if fault.code in CLI_OUTCOMES else "uncertain", {}
+                    waits = fault.code == "quota"  # refused before running: the same ID may run later
+                    if ((fault.code == "auth" or getattr(fault, "unanswered", False))
+                            and ended is not None and ended <= receipt["started_at"] * 1000):
+                        # The access token had ended before this turn began: without a new one the service cannot have run it.
+                        if token_end(self.config) == ended:
+                            detail = {"reason": "login_renewal"}
+                            if sum(item.get("reason") == "login_renewal" for item in attempts) + 1 < RENEWAL_TRIES:
+                                outcome, waits = "not_executed", True
+                                fault = ProviderFault("unavailable", LOGIN_RENEWAL, RENEWAL_RETRY_SECONDS)
+                            else:
+                                outcome, fault = "auth", ProviderFault("auth", LOGIN_LAPSED)
+                        waits = waits or fault.code == "auth"
+                    atomic_json(path, {**receipt, "state": "deferred" if waits else "failed",
                                        "fault": fault.code, "fault_detail": str(fault),
                                        "retry_at": time.time() + fault.retry_after_seconds,
-                                       "attempts": attempts + [attempt("subscription", outcome, self.clock())]})
+                                       "attempts": attempts + [attempt("subscription", outcome, self.clock(), **detail)]})
                     if fault.code in {"auth", "quota"}:
                         fault.unexecuted = "run"  # zero output tokens: refused before running, already recorded
-                    raise
+                    raise fault from None
                 finally:
                     # Cancellation/crash leaves the durable running marker and cannot trigger another inference.
                     self.active.pop(request.request_id, None)

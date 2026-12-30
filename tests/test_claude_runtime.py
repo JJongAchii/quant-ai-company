@@ -15,6 +15,8 @@ from quant_company.contracts import ProviderFault, ProviderRequest
 from quant_company.providers.claude_runner import (
     CLI_VERSION,
     FORBIDDEN_AUTH,
+    RENEWAL_RETRY_SECONDS,
+    RENEWAL_TRIES,
     ClaudeConfig,
     ClaudeRunner,
 )
@@ -52,6 +54,8 @@ if sys.argv[1:] == ['auth', 'status']:
 with (root/'calls.jsonl').open('a') as f:
     f.write(json.dumps({'args': sys.argv[1:], 'env': dict(os.environ), 'stdin': sys.stdin.read()})+'\n')
 time.sleep(control.get('delay', 0))
+if 'login' in control:
+    (Path(os.environ['CLAUDE_CONFIG_DIR'])/'.credentials.json').write_text(json.dumps(control['login']))
 if control.get('crash'):
     print('SECRET-ERROR', file=sys.stderr)
     sys.exit(7)
@@ -186,6 +190,106 @@ async def test_preflight_refuses_unqualified_cli_or_login(fake_claude, change, c
         await runner(config).run(request())
     assert fault.value.code == code and not calls()
     assert not (config.jobs_dir / "review-001.json").exists()
+
+
+def login(config, seconds):
+    """A saved login whose access token ends this many seconds from now."""
+    config.auth_dir.mkdir(exist_ok=True)
+    (config.auth_dir / ".credentials.json").write_text(
+        json.dumps({"claudeAiOauth": {"accessToken": "SECRET", "expiresAt": int((time.time() + seconds) * 1000)}}))
+
+
+RENEWED = {"claudeAiOauth": {"expiresAt": 9_999_999_999_999}}
+
+
+def saved(config):
+    return json.loads((config.jobs_dir / "review-001.json").read_text())
+
+
+def end_the_wait(config):
+    (config.jobs_dir / "review-001.json").write_text(json.dumps({**saved(config), "retry_at": 0}))
+
+
+@pytest.mark.parametrize("error", ["server_error", "authentication_failed"])
+async def test_a_turn_that_met_a_failed_login_renewal_runs_again_by_its_own_id(fake_claude, error):
+    """2026-12: three in ten of the turns that had to renew the login got a server error; the news desk dropped theirs."""
+    config, configure, calls = fake_claude
+    login(config, -60)
+    configure(error=error)
+    with pytest.raises(ProviderFault) as fault:
+        await runner(config).run(request())
+    assert (fault.value.code, fault.value.retry_after_seconds) == ("unavailable", RENEWAL_RETRY_SECONDS)
+    assert saved(config)["state"] == "deferred" and "SECRET" not in json.dumps(saved(config))
+    with pytest.raises(ProviderFault) as early:
+        await runner(config).run(request())
+    assert early.value.code == "unavailable" and len(calls()) == 1  # not before the pause is over
+    end_the_wait(config)
+    configure(error=None, login=RENEWED)
+    result = await runner(config).run(request())
+    assert result.usage["actual_model"] == REVIEW_MODEL and len(calls()) == 2
+    assert [(a["outcome"], a.get("reason")) for a in saved(config)["attempts"]] == [
+        ("not_executed", "login_renewal"), ("complete", None)]
+
+
+@pytest.mark.parametrize("seconds,change", [
+    (600, {"error": "server_error"}),  # the token was still good: the service may have run the turn
+    (None, {"error": "server_error"}),  # nothing says that it was not
+    (-60, {"error": "server_error", "login": RENEWED}),  # a new token came during the turn
+    (-60, {"error": "unknown"}), (-60, {"incomplete": "error_during_execution"}), (-60, {"crash": True}),
+])
+async def test_any_other_server_error_is_never_repeated(fake_claude, seconds, change):
+    config, configure, calls = fake_claude
+    if seconds is None:
+        config.auth_dir.mkdir()
+    else:
+        login(config, seconds)
+    configure(**change)
+    for _ in range(2):
+        with pytest.raises(ProviderFault) as fault:
+            await runner(config).run(request())
+        assert fault.value.code == "uncertain"
+    assert saved(config)["state"] == "failed" and len(calls()) == 1
+
+
+async def test_a_login_that_cannot_be_renewed_counts_as_lapsed_until_the_owner_renews_it(fake_claude):
+    config, configure, calls = fake_claude
+    login(config, -60)
+    configure(error="server_error")
+    codes = []
+    for _ in range(RENEWAL_TRIES + 1):
+        with pytest.raises(ProviderFault) as fault:
+            await runner(config).run(request())
+        codes.append(fault.value.code)
+        end_the_wait(config)
+    assert codes == ["unavailable"] * (RENEWAL_TRIES - 1) + ["auth"] * 2
+    login(config, 8 * 3600)
+    configure(error=None)
+    assert (await runner(config).run(request())).usage["billing_mode"] == "subscription"
+    assert len(calls()) == RENEWAL_TRIES + 2
+
+
+async def test_a_turn_that_lost_the_login_runs_once_the_owner_logged_in_again(fake_claude):
+    config, configure, calls = fake_claude
+    login(config, -60)
+    configure(error="authentication_failed", login={})  # the CLI gave the login up
+    with pytest.raises(ProviderFault) as fault:
+        await runner(config).run(request())
+    assert fault.value.code == "auth" and saved(config)["state"] == "deferred"
+    configure(error=None, login=RENEWED)
+    assert (await runner(config).run(request())).usage["actual_model"] == REVIEW_MODEL and len(calls()) == 2
+
+
+async def test_a_login_refusal_is_never_repeated_when_the_token_was_still_good(fake_claude):
+    """The turn may have run before its connection dropped and the token ended."""
+    config, configure, calls = fake_claude
+    login(config, 600)
+    configure(error="authentication_failed")
+    codes = []
+    for _ in range(2):
+        with pytest.raises(ProviderFault) as fault:
+            await runner(config).run(request())
+        codes.append(fault.value.code)
+    assert codes == ["auth", "uncertain"] and len(calls()) == 1
 
 
 async def test_owner_billing_confirmation_is_required(fake_claude):
