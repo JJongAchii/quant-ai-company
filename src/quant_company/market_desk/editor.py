@@ -60,8 +60,12 @@ def related(move, doc):
     return any(term and term.casefold() in text.casefold() for term in terms)
 
 
+# A corrected supply contract repeats an earlier filing and comes by the dozen at year-end. A note may still cite it.
+CORRECTED_CONTRACT = re.compile(r"정정\].*공급계약")
+
+
 def material_filing(doc, large_companies):
-    if doc["kind"] != "filing":
+    if doc["kind"] != "filing" or CORRECTED_CONTRACT.search(doc["title"]):
         return False
     if doc["company"] in large_companies or any(term in doc["title"] for term in
         ("거래정지", "영업정지", "생산중단", "회생절차", "상장폐지", "회사합병")):
