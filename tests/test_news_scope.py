@@ -42,6 +42,24 @@ def test_attributed_reporting_requires_registered_media_permission(news, kind, o
         news.commit_review(reply(news.prepare_review()["request"], verification="attributed_report"))
 
 
+def test_a_story_carried_by_two_outlets_is_published_from_one_of_them(news):  # noqa: F811
+    outlets = [source(name, kind="media", allow_attributed_reporting=True) for name in ("first", "second")]
+    register(news, outlets)
+    for spec in outlets:
+        ready_article(news, spec)
+    request = news.prepare_review()["request"]
+    ids = json.loads(request["prompt"].split("NEWS DATA JSON:\n", 1)[1])["primary_ids"]
+    both = [{"article_id": identity, "quote": CONTENT[:76]} for identity in ids]
+    assert len(both) == 2
+    with pytest.raises(ValueError, match="news_attributed_reporting_not_allowed"):
+        news.commit_review(reply(request, verification="attributed_report", evidence=both))
+    # One refused item drops its whole review, so the request itself must state the rule.
+    assert "An attributed_report item quotes ONE outlet" in request["prompt"]
+    assert news.commit_review(reply(request, verification="attributed_report", evidence=both[:1]))["items"][0]["state"] == "queued"
+    with news.db.transaction() as conn:
+        assert {row["state"] for row in conn.execute("SELECT state FROM news_articles").fetchall()} == {"queued"}
+
+
 def test_same_media_article_in_two_category_feeds_is_one_candidate(news):  # noqa: F811
     first = source(kind="media", origin_group="shared-publisher")
     second = first.model_copy(update={"id": "second-feed"})

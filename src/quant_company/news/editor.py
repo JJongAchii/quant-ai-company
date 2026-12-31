@@ -23,8 +23,9 @@ Group reports of the same event. For an existing offered event_id, publish only 
 explain the change. Reworded headlines and republished old events are not new developments.
 Verify dates, numbers and scope against actual retrieved content, not feed headlines alone.
 Content may be an excerpt (excerpt_truncated=true); hold if the supplied passage lacks necessary context.
-Every published item needs short exact evidence quotes from supplied article content. Put every article an item
-quotes in that item's article_ids, a corroborating one too.
+Every published item needs short exact evidence quotes from supplied article content, each at least 20 characters
+long and at least one from a primary article. Put every article an item quotes in that item's article_ids, a
+corroborating one too.
 official_action is ONLY for a source confirming its own actual policy, statistics or institutional action.
 A government's claims about its adversary are NOT established by an official source alone.
 independent_reports needs at least two independent originating reports supporting the central claim.
@@ -37,6 +38,9 @@ It is NOT available for allegations, anonymous claims, casualty figures, forecas
 honestly. Those claims need stronger supporting evidence or must be held. A wire reprint remains the wire's
 reporting: acknowledge attribution and do not invent an independent source. Never treat a government claim
 about an adversary as an established fact by selecting attributed_report.
+An attributed_report item quotes ONE outlet: all of its evidence shares one origin_group. When several outlets carry
+the same story, choose the outlet of one primary article, take the facts and every quote from its report alone, and
+list the other articles in article_ids without quoting them.
 Write headline, facts, significance and change in Korean. Separate verified facts from conditional interpretation.
 No invented market reactions, consensus forecasts, investment instructions or copied article paragraphs.
 Facts must summarize only what the cited passages support. Do not claim external fact-checking certainty.
