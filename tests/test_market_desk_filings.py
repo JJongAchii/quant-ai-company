@@ -11,7 +11,7 @@ import httpx
 import pytest
 
 from quant_company.briefing.schedule import KST
-from quant_company.market_desk import disclosures, editor
+from quant_company.market_desk import disclosures, editor, store
 from quant_company.market_desk.runner import MarketDesk
 
 pytestmark = pytest.mark.integration
@@ -265,6 +265,28 @@ async def test_a_filing_before_the_open_is_listed_at_the_open_with_the_time_it_c
     [issue] = (await desk(9, 0))["news"]
     assert issue["headline"].startswith("(유가)한전산업 - ")
     assert datetime.fromisoformat(issue["sources"][0]["published_at"]).astimezone(KST).strftime("%H:%M") == "08:10"
+
+
+async def test_a_filing_pushed_out_of_the_newest_news_stays_for_a_day(desk, dart, monkeypatch):
+    def companies(board):
+        return [item["headline"].removeprefix("(유가)").split(" - ")[0] for item in board["news"]]
+
+    monkeypatch.setattr(store, "NEWS_LIMIT", 1)
+    dart.file("20261230800001", company="먼저전자")
+    await desk(10, 0)
+    dart.file("20261230800002", company="나중전자")
+    assert companies(await desk(11, 0)) == ["나중전자", "먼저전자"]
+    assert companies(await desk(9, 55, day=31)) == ["나중전자", "먼저전자"]
+    assert companies(await desk(10, 5, day=31)) == ["나중전자"]
+
+
+def test_only_the_last_days_filings_stay_behind_the_newest_news():
+    def item(hours, kind="filing", report="단일판매ㆍ공급계약체결"):
+        return {"kind": kind, "headline": "(유가)한전산업 - " + report, "published_at": (AT - timedelta(hours=hours)).isoformat()}
+
+    front, filing = [item(1, "news")] * store.NEWS_LIMIT, item(23)
+    behind = [item(2, "news"), filing, item(23, report="[기재정정]단일판매ㆍ공급계약체결"), item(25)]
+    assert store.newest(front + behind, AT) == front + [filing]
 
 
 async def test_the_board_tells_the_last_read_from_the_last_try(desk, dart, caplog):

@@ -13,6 +13,15 @@ NEWS_DAYS = 7
 NEWS_LIMIT = 80
 
 
+def newest(week, at):
+    """The news page's places. Hundreds of stories a day push the few filings out overnight, so a filing stays for a
+    day whatever follows it. A corrected contract listed before those were left out does not come back."""
+    def stays(item):
+        return (item["kind"] == "filing" and not editor.CORRECTED_CONTRACT.search(item["headline"])
+                and at - datetime.fromisoformat(item["published_at"]) < timedelta(days=1))
+    return [item for place, item in enumerate(week) if place < NEWS_LIMIT or stays(item)]
+
+
 class DeskStore:
     def __init__(self, company):
         self.db = company.db
@@ -235,7 +244,7 @@ class DeskStore:
                                    (local.date(),)).fetchone()
             board = {"version": 1, "checked_at": at.isoformat(), "monitoring": is_session,
                      **{k: v.isoformat() if v else None for k, v in times.items()},
-                     "issues": desk + news, "news": week[:NEWS_LIMIT], "briefings": self.briefs(conn, at),
+                     "issues": desk + news, "news": newest(week, at), "briefings": self.briefs(conn, at),
                      "market_reports": self.session_reports(conn, times["market_at"]),
                      "lead": reading["article"] if reading else None}
             if self.settings.insight_notes_enabled:
