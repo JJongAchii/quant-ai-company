@@ -277,6 +277,39 @@ async def test_uncertain_model_call_is_not_automatically_recreated(news):
         assert conn.execute("SELECT count(*) AS n FROM news_reviews").fetchone()["n"] == 1
 
 
+async def test_a_login_renewal_asks_the_same_review_again(news):
+    ready_article(news)
+    asked = []
+
+    class Provider:
+        async def run(self, request):
+            asked.append(request)
+            raise ProviderFault("unavailable", "simulated: the login is being renewed, nothing ran", 60)
+
+    assert (await NewsEditor(news.company, Provider()).tick())["state"] == "defer"
+    assert news.prepare_review()["state"] == "defer"  # not before the minute is over
+    with news.db.transaction() as conn:
+        conn.execute("UPDATE news_reviews SET next_at=now()")
+    assert (await NewsEditor(news.company, Provider()).tick())["state"] == "defer"
+    assert asked[0] == asked[1]
+
+
+async def test_a_lapsed_login_leaves_its_articles_to_the_next_review(news):
+    ready_article(news)
+
+    class Provider:
+        async def run(self, request):
+            raise ProviderFault("auth", "simulated: the login lapsed, nothing ran")
+
+    assert (await NewsEditor(news.company, Provider()).tick()) == {"state": "blocked", "reason": "auth"}
+    again = news.prepare_review()
+    assert again["state"] == "ready"
+    with news.db.transaction() as conn:
+        rows = conn.execute("SELECT state,error,bundle->'primary_ids' AS ids FROM news_reviews ORDER BY created_at").fetchall()
+    assert [(r["state"], r["error"]) for r in rows] == [("blocked", "auth"), ("running", None)]
+    assert rows[0]["ids"] == rows[1]["ids"]
+
+
 def test_held_article_waits_for_new_evidence(news):
     ready_article(news)
     request = news.prepare_review()["request"]

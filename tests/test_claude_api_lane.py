@@ -27,6 +27,7 @@ from quant_company.providers.claude_api import (
 from quant_company.providers.claude_runner import (
     API_FIRST,
     LOCKS,
+    RENEWAL_TRIES,
     ClaudeRequest,
     ClaudeRunner,
     runner_from_environment,
@@ -1040,6 +1041,24 @@ async def test_preflight_auth_with_the_api_refusing_stays_retryable(lane):
     result = await runner.run(video())  # the owner logged in again: the same ID runs on the subscription
     assert result.usage["billing_mode"] == "subscription" and len(api.seen) == 1 and len(calls()) == 1
     assert tried(config, video()) == [("subscription", "auth"), ("api", "not_executed"), ("subscription", "complete")]
+
+
+async def test_the_api_takes_an_episode_only_when_the_login_cannot_be_renewed_for_minutes(lane):
+    config, configure, calls = lane
+    config.auth_dir.mkdir()
+    (config.auth_dir / ".credentials.json").write_text(json.dumps({"claudeAiOauth": {"expiresAt": 1}}))
+    cli_video(configure, error="server_error")
+    api = Api(ok(VIDEO_REVIEW))
+    runner = make_runner(config, api)
+    path = config.jobs_dir / f"{video().request_id}.json"
+    for _ in range(RENEWAL_TRIES - 1):
+        for _ in range(2):  # asked too early it waits as well: this is not a spent allowance
+            with pytest.raises(ProviderFault) as fault:
+                await runner.run(video())
+            assert fault.value.code == "unavailable" and not api.seen
+        path.write_text(json.dumps({**json.loads(path.read_text()), "retry_at": 0}))
+    assert (await runner.run(video())).usage["billing_mode"] == "api_credit"
+    assert len(calls()) == RENEWAL_TRIES and tried(config, video())[-2:] == [("subscription", "auth"), ("api", "complete")]
 
 
 async def test_at_most_two_api_calls_run_at_once(lane):
